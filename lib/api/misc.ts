@@ -13,8 +13,8 @@ import {
   statsScoped,
   userById,
 } from "./core";
-import { feePasswordError, firebaseEnabled, isEmail, mimeFor, uploadPath } from "./util";
-import { uploadsDir } from "../session";
+import { feePasswordError, firebaseEnabled, isEmail, mimeFor } from "./util";
+import { getUpload, getProjectLogo, putUpload, deleteUpload } from "../storage";
 import { sessionForgetNonAdmin } from "../session";
 
 async function systemAdminById(userId: number): Promise<any> {
@@ -102,9 +102,8 @@ export async function handle(ctx: Ctx): Promise<any> {
     const sub = segments[1];
     const file = String(segments[2] || "").replace(/[^A-Za-z0-9._\-]/g, "");
     if (!file || file.includes("..")) fail("Fail tidak ditemui.", 404);
-    const fp = uploadPath(sub, file);
-    if (!fp || !fs.existsSync(fp) || !fs.statSync(fp).isFile()) fail("Fail tidak ditemui.", 404);
-    const bytes = fs.readFileSync(fp);
+    const bytes = await getUpload(sub, file);
+    if (!bytes) fail("Fail tidak ditemui.", 404);
     return new Response(new Uint8Array(bytes), {
       status: 200,
       headers: {
@@ -123,9 +122,9 @@ export async function handle(ctx: Ctx): Promise<any> {
     const ext = (logo.split(".").pop() || "").toLowerCase();
     const mimes: Record<string, string> = { png: "image/png", jpg: "image/jpeg", jpeg: "image/jpeg", webp: "image/webp" };
     if (logo === "" || !mimes[ext]) fail("Logo tidak ditemui.", 404);
-    for (const fp of [uploadPath("project", logo), uploadPath("", logo), `${process.cwd()}/public/images/${logo}`]) {
-      if (fp && fs.existsSync(fp) && fs.statSync(fp).isFile()) {
-        const bytes = fs.readFileSync(fp);
+    {
+      const bytes = await getProjectLogo(logo);
+      if (bytes) {
         return new Response(new Uint8Array(bytes), {
           status: 200,
           headers: {
@@ -166,19 +165,14 @@ export async function handle(ctx: Ctx): Promise<any> {
     if (!spec || !spec[1].every((b, i) => bytes[i] === b) || (mime === "image/webp" && bytes.toString("ascii", 8, 12) !== "WEBP")) {
       fail("Format logo mesti JPG, PNG atau WEBP.", 422);
     }
-    const dir = uploadsDir("project");
     const field = kind === "owner" ? "owner_logo" : "logo";
     const file = `${kind}_logo_${crypto.randomBytes(6).toString("hex")}.${spec[0]}`;
-    fs.writeFileSync(`${dir}/${file}`, bytes);
+    await putUpload("project", file, bytes);
     const pr = await projectFullRow();
     if (!pr) fail("Rekod projek tidak ditemui.", 404);
     const old = String(pr[field] || "").trim().split(/[\\/]/).pop() || "";
     await exec(`UPDATE project SET \`${field}\` = ? WHERE id = ?`, [file, Number(pr.id)]);
-    if (old !== "" && old !== file && fs.existsSync(`${dir}/${old}`)) {
-      try {
-        fs.unlinkSync(`${dir}/${old}`);
-      } catch {}
-    }
+    if (old !== "" && old !== file) await deleteUpload("project", old);
     await logAction("project", Number(pr.id), "EDIT", Number(actor.id));
     return ok({ logo: file, kind });
   }
@@ -200,7 +194,7 @@ export async function handle(ctx: Ctx): Promise<any> {
     const pr = await projectFullRow();
     if (!pr) fail("Rekod projek tidak ditemui.", 404);
     await exec("UPDATE project SET `_live` = ? WHERE id = ?", [live, Number(pr.id)]);
-    if (live === "NO") sessionForgetNonAdmin("ADMIN");
+    if (live === "NO") await sessionForgetNonAdmin("ADMIN");
     await logAction("project", Number(pr.id), "EDIT", Number(actor.id));
     return ok({ settings: await systemSettingsPayload() });
   }
@@ -602,7 +596,7 @@ export async function handle(ctx: Ctx): Promise<any> {
     const newId = Number(r.insertId);
     await logAction("aduan", newId, "ADD", Number(actor.id));
     if (attachFile !== "" && attachBytes) {
-      fs.writeFileSync(uploadPath("aduan", attachFile) || `${uploadsDir("aduan")}/${attachFile}`, attachBytes);
+      await putUpload("aduan", attachFile, attachBytes);
       await exec("INSERT INTO attachment (table_name, table_id, user, file) VALUES ('aduan', ?, ?, ?)", [
         newId,
         Number(actor.id),
@@ -650,67 +644,26 @@ export async function handle(ctx: Ctx): Promise<any> {
 
   if (method === "GET" && p === "/backup/download") {
     await systemAdminById(Number(ctx.auth?.id || 0));
-    const { db } = await import("../db");
-    const pool = db();
-    const [tableRows] = await pool.query("SHOW FULL TABLES WHERE Table_type = 'BASE TABLE'");
-    const tables = (tableRows as any[]).map((row) => String(Object.values(row)[0]));
-    const quote = (value: string | null): string => {
-      if (value === null) return "NULL";
-      const escaped = value
-        .replace(/\\/g, "\\\\")
-        .replace(/\0/g, "\\0")
-        .replace(/\n/g, "\\n")
-        .replace(/\r/g, "\\r")
-        .replace(/\x1a/g, "\\Z")
-        .replace(/'/g, "\\'");
-      return `'${escaped}'`;
-    };
+    const tables = (
+      await q(
+        "SELECT table_name AS t FROM information_schema.tables WHERE table_schema = 'public' AND table_type = 'BASE TABLE' AND table_name <> 'app_session' ORDER BY table_name"
+      )
+    ).map((r: any) => String(r.t));
+    const dump: Record<string, any> = {};
+    for (const table of tables) {
+      if (!/^[a-z0-9_]+$/.test(table)) continue;
+      dump[table] = await q(`SELECT * FROM "${table}"`);
+    }
+    const payload = { app: "MYAMANAH-BACKUP", version: 2, generated: new Date().toISOString(), tables: dump };
+    const bytes = Buffer.from(JSON.stringify(payload), "utf8");
     const now = new Date();
     const p2 = (x: number) => String(x).padStart(2, "0");
-    const stamp = `${now.getFullYear()}-${p2(now.getMonth() + 1)}-${p2(now.getDate())} ${p2(now.getHours())}:${p2(now.getMinutes())}:${p2(now.getSeconds())}`;
-    const lines: string[] = [
-      "-- MYAMANAH BACKUP",
-      "-- Generated: " + stamp,
-      "SET NAMES utf8mb4;",
-      "SET FOREIGN_KEY_CHECKS=0;",
-    ];
-    for (const table of tables) {
-      const safeTable = table.replace(/`/g, "``");
-      const [createRows] = await pool.query(`SHOW CREATE TABLE \`${safeTable}\``);
-      const createRow: any = (createRows as any[])[0] || {};
-      let ddl = String(createRow["Create Table"] || "");
-      if (ddl === "") continue;
-      ddl = ddl.replace(/[\r\n\t]/g, " ");
-      lines.push(`DROP TABLE IF EXISTS \`${table.replace(/`/g, "``")}\`;`);
-      lines.push(ddl + ";");
-      const [rows] = await pool.query({ sql: `SELECT * FROM \`${safeTable}\``, rowsAsArray: false });
-      let cols: string[] | null = null;
-      for (const row of rows as any[]) {
-        if (cols === null) cols = Object.keys(row);
-        const values = cols.map((col) => {
-          const v = row[col];
-          if (v === null || v === undefined) return "NULL";
-          if (Buffer.isBuffer(v)) return quote(v.toString("utf8"));
-          if (v instanceof Date) {
-            const q2 = (x: number) => String(x).padStart(2, "0");
-            return quote(
-              `${v.getFullYear()}-${q2(v.getMonth() + 1)}-${q2(v.getDate())} ${q2(v.getHours())}:${q2(v.getMinutes())}:${q2(v.getSeconds())}`
-            );
-          }
-          return quote(String(v));
-        });
-        lines.push(`INSERT INTO \`${table.replace(/`/g, "``")}\` (\`${cols.map((c) => c.replace(/`/g, "``")).join("`, `")}\`) VALUES (${values.join(", ")});`);
-      }
-    }
-    lines.push("SET FOREIGN_KEY_CHECKS=1;");
-    const sql = lines.join("\n") + "\n";
-    const bytes = Buffer.from(sql, "utf8");
     const fileStamp = `${now.getFullYear()}${p2(now.getMonth() + 1)}${p2(now.getDate())}_${p2(now.getHours())}${p2(now.getMinutes())}${p2(now.getSeconds())}`;
     return new Response(new Uint8Array(bytes), {
       status: 200,
       headers: {
-        "Content-Type": "application/sql; charset=utf-8",
-        "Content-Disposition": `attachment; filename="myamanah_backup_${fileStamp}.sql"`,
+        "Content-Type": "application/json; charset=utf-8",
+        "Content-Disposition": `attachment; filename="myamanah_backup_${fileStamp}.json"`,
         "Content-Length": String(bytes.length),
         "Cache-Control": "no-store",
         "X-Content-Type-Options": "nosniff",
@@ -724,28 +677,58 @@ export async function handle(ctx: Ctx): Promise<any> {
     if (passError) failPayload(422, { error: "Kata laluan tidak sah.", errors: { password: passError } });
     const bytes = parseBase64(String(body.data ?? ""));
     if (!bytes || bytes.toString("utf8").trim() === "") fail("Fail sandaran tidak sah.", 422);
-    if (bytes.length > 40 * 1024 * 1024) fail("Saiz fail sandaran melebihi 40MB.", 422);
-    const text = bytes.toString("utf8");
-    if (!text.replace(/^\s+/, "").startsWith("-- MYAMANAH BACKUP")) fail("Fail ini bukan sandaran MYAMANAH yang sah.", 422);
-    const { db } = await import("../db");
-    const pool = db();
-    let statements = 0;
-    await pool.query("SET FOREIGN_KEY_CHECKS=0");
+    if (bytes.length > 60 * 1024 * 1024) fail("Saiz fail sandaran melebihi 60MB.", 422);
+    let payload: any = null;
     try {
-      for (const rawLine of text.split(/\r\n|\r|\n/)) {
-        const line = rawLine.trim();
-        if (line === "" || line.startsWith("--") || !line.endsWith(";")) continue;
-        await pool.query(line);
-        statements++;
-      }
+      payload = JSON.parse(bytes.toString("utf8"));
+    } catch {
+      payload = null;
+    }
+    if (!payload || payload.app !== "MYAMANAH-BACKUP" || typeof payload.tables !== "object" || payload.tables === null) {
+      fail("Fail ini bukan sandaran MYAMANAH yang sah.", 422);
+    }
+    const known = new Set(
+      (await q("SELECT table_name AS t FROM information_schema.tables WHERE table_schema = 'public' AND table_type = 'BASE TABLE'")).map((r: any) =>
+        String(r.t)
+      )
+    );
+    const tables = Object.keys(payload.tables).filter((t) => /^[a-z0-9_]+$/.test(t) && known.has(t));
+    if (!tables.length) fail("Fail sandaran tiada jadual yang sah.", 422);
+    const revive = (v: any): any => {
+      if (v && typeof v === "object" && v.type === "Buffer" && Array.isArray(v.data)) return Buffer.from(v.data);
+      return v;
+    };
+    let statements = 0;
+    const { withTransaction } = await import("../db");
+    try {
+      await withTransaction(async (conn) => {
+        await conn.query(`TRUNCATE TABLE ${tables.map((t) => `"${t}"`).join(", ")} RESTART IDENTITY CASCADE`);
+        for (const t of tables) {
+          const rows: any[] = Array.isArray(payload.tables[t]) ? payload.tables[t] : [];
+          if (!rows.length) continue;
+          const cols = Object.keys(rows[0]);
+          const size = Math.max(50, Math.floor(50000 / Math.max(1, cols.length)));
+          for (let i = 0; i < rows.length; i += size) {
+            const batch = rows.slice(i, i + size);
+            const params: any[] = [];
+            const tuples = batch.map(
+              (row) => "(" + cols.map((c) => { params.push(revive(row[c])); return "$" + params.length; }).join(",") + ")"
+            );
+            await conn.query(
+              `INSERT INTO "${t}" (${cols.map((c) => `"${c}"`).join(",")}) VALUES ${tuples.join(",")}`,
+              params
+            );
+            statements += batch.length;
+          }
+          try {
+            await conn.query(`SELECT setval(pg_get_serial_sequence('public.${t}', 'id'), COALESCE((SELECT MAX(id) FROM "${t}"), 0) + 1, false)`);
+          } catch {}
+        }
+      });
     } catch (e) {
       console.error("MYAMANAH restore failed:", e);
-      try {
-        await pool.query("SET FOREIGN_KEY_CHECKS=1");
-      } catch {}
       fail("Pemulihan sandaran gagal. Fail mungkin tidak lengkap.", 500);
     }
-    await pool.query("SET FOREIGN_KEY_CHECKS=1");
     await logAction("backup", 0, "EDIT", Number(actor.id));
     return ok({ restored: true, statements });
   }

@@ -3,7 +3,7 @@
 import React, { useCallback, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { CalendarDays, ExternalLink, Link2Off, Loader2, LogIn, MapPin, Users, Wallet } from "lucide-react";
-import { api, fmtDate, fmtRM, getQueryParam } from "@/lib/client";
+import { API, api, fmtDate, fmtRM, getQueryParam } from "@/lib/client";
 import { Chip, Wordmark } from "../ui";
 
 const STATUS_LABEL: Record<string, string> = { WAITING: "Menunggu", "ON PROGRESS": "Sedang Berjalan", DONE: "Selesai" };
@@ -98,7 +98,7 @@ export function PublicActivityPage({ refNo }: { refNo?: string }) {
   const a = activity;
   const days = daysToStart(a.date_start);
   const photo = String(a.photo || "").trim();
-  const imgSrc = photo ? `/api/v1/upload/activity/${encodeURIComponent(photo)}` : "/images/aktiviti_default_banner.jpg";
+  const imgSrc = photo ? `${API}/upload/activity/${encodeURIComponent(photo)}` : "/images/aktiviti_default_banner.jpg";
   const typeLabel = String(a.type_name || "").trim();
   const owner = String(project?.owner_name || "").trim();
 

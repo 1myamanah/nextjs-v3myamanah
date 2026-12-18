@@ -2,7 +2,7 @@
 
 import React, { useEffect, useRef, useState } from "react";
 import { AlertCircle, ArrowRight, AtSign, CheckCircle2, Eye, EyeOff, Loader2, Mail, Send } from "lucide-react";
-import { api, clearSession, getToken, saveSession, SessionUser } from "@/lib/client";
+import { api, clearSession, getToken, isManagement, saveSession, SessionUser } from "@/lib/client";
 import {
   completeEmailSignInLink,
   firebaseErrorText,
@@ -15,7 +15,6 @@ import { LandingPanel, LpLogoMark, LpWordmark, MobileLanding } from "./Landing";
 import { ConfirmModal } from "./ui";
 import { Shell } from "./Shell";
 import { DashboardPage } from "./pages/Dashboard";
-import { MemberApp } from "./MemberApp";
 
 const APP_STACK = "NEXT.js";
 const APP_VERSION = "V1.0";
@@ -82,10 +81,20 @@ function LoginPanel({
   const project: any = null;
 
   const applySession = (u: SessionUser) => {
-    if (typeof window !== "undefined" && window.innerWidth < 860 && ["ADMIN", "MANAGER", "STAFF"].includes(String(u.type))) {
-      setNotice("ANDA ADALAH PASUKAN PENGURUSAN MYAMANAH. Sila gunakan peranti dengan skrin yang lebih besar untuk pengalaman terbaik.");
-    }
     onSuccess(u);
+  };
+
+  const denyMobileManagement = async (u: SessionUser, token?: string): Promise<boolean> => {
+    if (typeof window === "undefined" || window.innerWidth >= 860 || !isManagement(u)) return false;
+    if (token) {
+      await api("/logout", { method: "POST", body: { session: token }, scope: null, token: "" });
+    }
+    clearSession();
+    setNotice(null);
+    setErr(
+      "HANYA AHLI SAHAJA DIBENARKAN LOG MASUK MENGGUNAKAN MOBILE APP, SILA GUNA DESKTOP VIEW (SCREEN BESAR) UNTUK LOG MASUK"
+    );
+    return true;
   };
 
   const finishFirebaseLogin = async (idToken: string): Promise<boolean> => {
@@ -95,6 +104,7 @@ function LoginPanel({
       return false;
     }
     const u: SessionUser = r.data.user;
+    if (await denyMobileManagement(u, r.data.session)) return false;
     saveSession({ token: r.data.session, user: u, project: r.data.project });
     applySession(u);
     return true;
@@ -119,8 +129,12 @@ function LoginPanel({
         const r = await api("/firebase-login", { method: "POST", body: { id_token: info.idToken }, scope: null, token: "" });
         if (!r.ok) throw new Error(r.error || "Log masuk gagal.");
         const u: SessionUser = r.data.user;
-        saveSession({ token: r.data.session, user: u, project: r.data.project });
         window.history.replaceState({}, document.title, window.location.pathname || "/");
+        if (await denyMobileManagement(u, r.data.session)) {
+          if (alive) setCheckingLink(false);
+          return;
+        }
+        saveSession({ token: r.data.session, user: u, project: r.data.project });
         if (alive) {
           setCheckingLink(false);
           applySession(u);
@@ -159,6 +173,7 @@ function LoginPanel({
       return;
     }
     const u: SessionUser = r.data.user;
+    if (await denyMobileManagement(u, r.data.session)) return;
     saveSession({ token: r.data.session, user: u, project: r.data.project });
     applySession(u);
   };
@@ -594,7 +609,6 @@ function AppHome() {
     } catch {}
   }, []);
   if (!user) return <BootScreen />;
-  if (user.type === "AHLI") return <MemberApp />;
   return (
     <Shell>
       <DashboardPage />

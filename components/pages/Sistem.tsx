@@ -2,7 +2,7 @@
 
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { CloudUpload, ImageUp, Loader2, Save, ShieldCheck } from "lucide-react";
-import { api } from "@/lib/client";
+import { API, api } from "@/lib/client";
 import { useApp } from "../AppProvider";
 import { Chip, Field, Loader, PageHead, PasswordModal, Picker } from "../ui";
 
@@ -127,7 +127,7 @@ export function SistemPage() {
   };
 
   const live = String(settings?._live || "").toUpperCase() === "YES";
-  const logoUrl = settings?.logo ? `/api/v1/project/logo?kind=project&v=${encodeURIComponent(settings.logo)}&t=${logoVer}` : "";
+  const logoUrl = settings?.logo ? `${API}/project/logo?kind=project&v=${encodeURIComponent(settings.logo)}&t=${logoVer}` : "";
   const setB = (k: string, v: string) => setBasic((s) => ({ ...s, [k]: v }));
   const setPw = (k: string, v: string) => setPwFields((s) => ({ ...s, [k]: v }));
   const setF = (k: string, v: string) => setFb((s) => ({ ...s, [k]: v }));

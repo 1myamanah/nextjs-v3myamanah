@@ -28,7 +28,6 @@ import {
   passwordMatches,
   phoneDigits,
   saveUpload,
-  uploadPath,
   smtpSend,
   toyyibpayConfig,
   randomHex,
@@ -445,19 +444,19 @@ export async function handle(ctx: Ctx) {
 
   if (method === "GET" && p === "/session") {
     const token = ctx.token || String(ctx.query.get("token") || "").trim();
-    const stored = sessionTouch(token);
+    const stored = await sessionTouch(token);
     if (!stored) fail("Sesi log masuk telah tamat. Sila log masuk semula.", 401);
     const user = await userById(Number(stored.user || 0));
     if (!user) {
-      sessionForget(token);
+      await sessionForget(token);
       fail("Akaun tidak ditemui.", 404);
     }
     if (user.status !== "ACTIVE") {
-      sessionForget(token);
+      await sessionForget(token);
       fail("Akaun anda belum aktif. Sila hubungi urus setia.", 403);
     }
     if (String(user.type) !== "ADMIN" && !(await projectLive())) {
-      sessionForget(token);
+      await sessionForget(token);
       fail(maintenanceError(await projectRow()), 403);
     }
     return ok(await loginPayload(user, token));
@@ -465,15 +464,15 @@ export async function handle(ctx: Ctx) {
 
   if (method === "GET" && p === "/session/check") {
     const token = ctx.token || String(ctx.query.get("token") || "").trim();
-    const stored = sessionTouch(token);
+    const stored = await sessionTouch(token);
     if (!stored) fail("Sesi log masuk telah tamat. Sila log masuk semula.", 401);
     const user = await userById(Number(stored.user || 0));
     if (!user) {
-      sessionForget(token);
+      await sessionForget(token);
       fail("Akaun tidak ditemui.", 404);
     }
     if (String(user.type) !== "ADMIN" && !(await projectLive())) {
-      sessionForget(token);
+      await sessionForget(token);
       fail(maintenanceError(await projectRow()), 403);
     }
     return ok({ ok: true });
@@ -481,8 +480,8 @@ export async function handle(ctx: Ctx) {
 
   if (method === "POST" && p === "/logout") {
     const token = String(ctx.body?.session ?? "").trim();
-    const stored = sessionTouch(token);
-    sessionForget(token);
+    const stored = await sessionTouch(token);
+    await sessionForget(token);
     const uid = Number(stored?.user || 0);
     if (uid > 0) await logAction("user", uid, "LOGOUT", uid);
     return ok({ ok: true });

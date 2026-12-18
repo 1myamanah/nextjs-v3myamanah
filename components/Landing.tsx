@@ -28,7 +28,7 @@ import {
   Users,
   CalendarX2,
 } from "lucide-react";
-import { api, fmtDate } from "@/lib/client";
+import { API, api, fmtDate } from "@/lib/client";
 
 const INK = "#0D1526";
 const INK_SOFT = "#344054";
@@ -840,7 +840,7 @@ function PresidentWelcome({ cw }: { cw: number }) {
 function ActivityCard({ activity }: { activity: any }) {
   const refNo = String(activity.ref_no || "");
   const fallback = activityImageFor(refNo);
-  const [src, setSrc] = useState(activity.photo ? `/api/v1/upload/activity/${activity.photo}` : fallback);
+  const [src, setSrc] = useState(activity.photo ? `${API}/upload/activity/${activity.photo}` : fallback);
   const venue = String(activity.venue || "").trim() || String(activity.lokaliti_name2 || activity.lokaliti_name || "").trim() || "—";
   const tag = String(activity.type_iso || "").trim() || String(activity.type_name || activity.type || "AKTIVITI").trim();
   const href = `/activity?ref=${encodeURIComponent(activity.ref_no || activity.id)}`;

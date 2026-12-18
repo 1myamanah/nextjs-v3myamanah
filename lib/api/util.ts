@@ -4,6 +4,7 @@ import path from "path";
 import bcrypt from "bcryptjs";
 import { q, q1, tableColumns, hasColumn } from "../db";
 import { uploadsDir } from "../session";
+import { putUpload } from "../storage";
 
 export function randomHex(bytes: number): string {
   return crypto.randomBytes(bytes).toString("hex");
@@ -104,18 +105,10 @@ export function parseAnyDataUrl(name: string, data: string): { ext: string; byte
   return { ext, bytes, safeName };
 }
 
-export function saveUpload(sub: string, prefix: string, ext: string, bytes: Buffer): string {
-  const dir = uploadsDir(sub);
+export async function saveUpload(sub: string, prefix: string, ext: string, bytes: Buffer): Promise<string> {
   const file = `${prefix}_${crypto.randomBytes(6).toString("hex")}.${ext}`;
-  fs.writeFileSync(path.join(dir, file), bytes);
+  await putUpload(sub, file, bytes);
   return file;
-}
-
-export function uploadPath(sub: string, file: string): string {
-  const base = uploadsDir(sub);
-  const full = path.join(base, file);
-  if (!full.startsWith(base)) return "";
-  return full;
 }
 
 const MIMES: Record<string, string> = {

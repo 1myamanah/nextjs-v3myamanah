@@ -1,6 +1,7 @@
 import crypto from "crypto";
 import fs from "fs";
 import path from "path";
+import { exec, q1 } from "./db";
 import { fail } from "./http";
 
 export const AUTH_SESSION_TTL = 604800; // 7 days sliding
@@ -17,78 +18,41 @@ export function uploadsDir(sub = ""): string {
   return dir;
 }
 
-function sessionFile(id: string) {
-  return path.join(storeDir(), `auth-${id}.json`);
-}
-
-export function sessionPut(data: Record<string, any>): string {
+export async function sessionPut(data: Record<string, any>): Promise<string> {
   const id = crypto.randomBytes(32).toString("hex");
-  const payload = { ...data, exp: Math.floor(Date.now() / 1000) + AUTH_SESSION_TTL };
-  fs.writeFileSync(sessionFile(id), JSON.stringify(payload));
-  try {
-    for (const name of fs.readdirSync(storeDir())) {
-      if (!name.startsWith("auth-") || !name.endsWith(".json")) continue;
-      const full = path.join(storeDir(), name);
-      try {
-        const meta = JSON.parse(fs.readFileSync(full, "utf8"));
-        if (!meta || Number(meta.exp || 0) < Math.floor(Date.now() / 1000)) fs.unlinkSync(full);
-      } catch {
-        try {
-          fs.unlinkSync(full);
-        } catch {}
-      }
-    }
-  } catch {}
+  const exp = Math.floor(Date.now() / 1000) + AUTH_SESSION_TTL;
+  const payload = { ...data, exp };
+  await exec("INSERT INTO app_session (id, payload, exp) VALUES (?, ?::jsonb, to_timestamp(?))", [id, JSON.stringify(payload), exp]);
+  if (Math.random() < 0.05) {
+    exec("DELETE FROM app_session WHERE exp < now()").catch(() => {});
+  }
   return id;
 }
 
-export function sessionTouch(id: string): Record<string, any> | null {
+export async function sessionTouch(id: string): Promise<Record<string, any> | null> {
   if (!/^[a-f0-9]{64}$/.test(id)) return null;
-  const file = sessionFile(id);
-  if (!fs.existsSync(file)) return null;
-  let data: any = null;
-  try {
-    data = JSON.parse(fs.readFileSync(file, "utf8"));
-  } catch {
+  const row = await q1<{ payload: any }>("SELECT payload FROM app_session WHERE id = ? AND exp > now() LIMIT 1", [id]);
+  if (!row) {
+    exec("DELETE FROM app_session WHERE id = ?", [id]).catch(() => {});
     return null;
   }
+  const data = typeof row.payload === "string" ? JSON.parse(row.payload) : { ...row.payload };
   if (!data || Number(data.exp || 0) < Math.floor(Date.now() / 1000)) {
-    try {
-      fs.unlinkSync(file);
-    } catch {}
+    await exec("DELETE FROM app_session WHERE id = ?", [id]).catch(() => {});
     return null;
   }
-  try {
-    const mtime = fs.statSync(file).mtimeMs / 1000;
-    if (Date.now() / 1000 - mtime > 60) {
-      data.exp = Math.floor(Date.now() / 1000) + AUTH_SESSION_TTL;
-      fs.writeFileSync(file, JSON.stringify(data));
-      const now = new Date();
-      fs.utimesSync(file, now, now);
-    }
-  } catch {}
+  data.exp = Math.floor(Date.now() / 1000) + AUTH_SESSION_TTL;
+  await exec("UPDATE app_session SET payload = ?::jsonb, exp = to_timestamp(?) WHERE id = ?", [JSON.stringify(data), data.exp, id]).catch(() => {});
   return data;
 }
 
-export function sessionForget(id: string): void {
+export async function sessionForget(id: string): Promise<void> {
   if (!/^[a-f0-9]{64}$/.test(id)) return;
-  try {
-    fs.unlinkSync(sessionFile(id));
-  } catch {}
+  await exec("DELETE FROM app_session WHERE id = ?", [id]).catch(() => {});
 }
 
-export function sessionForgetNonAdmin(adminType: string): void {
-  try {
-    const dir = storeDir();
-    for (const name of fs.readdirSync(dir)) {
-      if (!name.startsWith("auth-") || !name.endsWith(".json")) continue;
-      const full = path.join(dir, name);
-      try {
-        const meta = JSON.parse(fs.readFileSync(full, "utf8"));
-        if ((meta?.userType || "") !== adminType) fs.unlinkSync(full);
-      } catch {}
-    }
-  } catch {}
+export async function sessionForgetNonAdmin(adminType: string): Promise<void> {
+  await exec("DELETE FROM app_session WHERE COALESCE(payload->>'userType', '') <> ?", [adminType]).catch(() => {});
 }
 
 const throttle = new Map<string, { start: number; count: number }>();

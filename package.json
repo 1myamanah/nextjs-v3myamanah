@@ -12,20 +12,25 @@
     "build:static": "node scripts/static-export.mjs"
   },
   "dependencies": {
+    "@google-cloud/cloud-sql-connector": "^1.13.2",
+    "@google-cloud/storage": "^9.1.0",
     "bcryptjs": "^3.0.2",
     "firebase": "^10.13.0",
+    "google-auth-library": "^11.4.1",
     "jspdf": "^4.2.1",
     "jspdf-autotable": "^5.0.9",
     "lucide-react": "0.468.0",
     "mysql2": "^3.26.1",
     "next": "15.5.29",
     "nodemailer": "^10.6.4",
+    "pg": "^8.23.1",
     "react": "19.1.1",
     "react-dom": "19.1.1"
   },
   "devDependencies": {
     "@types/node": "22.15.3",
     "@types/nodemailer": "^8.0.2",
+    "@types/pg": "^8.23.1",
     "@types/react": "19.1.2",
     "@types/react-dom": "19.1.2",
     "typescript": "5.8.3"

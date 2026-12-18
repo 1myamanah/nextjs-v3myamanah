@@ -2,7 +2,7 @@
 
 import React, { useRef, useState } from "react";
 import { DatabaseBackup, Loader2, RotateCcw, Upload } from "lucide-react";
-import { api } from "@/lib/client";
+import { API, api } from "@/lib/client";
 import { useApp } from "../AppProvider";
 import { PageHead, PasswordModal } from "../ui";
 
@@ -21,7 +21,7 @@ export function BackupPage() {
   const download = async () => {
     setDownloading(true);
     try {
-      const res = await fetch(`/api/v1/backup/download?token=${encodeURIComponent(ctx.token)}`, { headers: { Authorization: `Bearer ${ctx.token}` } });
+      const res = await fetch(`${API}/backup/download?token=${encodeURIComponent(ctx.token)}`, { headers: { Authorization: `Bearer ${ctx.token}` } });
       if (!res.ok) {
         let msg = "Gagal memuat turun sandaran.";
         try {

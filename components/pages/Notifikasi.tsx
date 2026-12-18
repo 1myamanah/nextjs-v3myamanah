@@ -86,7 +86,7 @@ export function NotifikasiPage() {
           {loading ? (
             <Loader />
           ) : filtered.length === 0 ? (
-            <Empty title="Tiada notifikasi" sub="Belum ada notifikasi dihantar untuk skop anda." />
+            <Empty title="Tiada notifikasi" sub="Belum ada notifikasi dihantar untuk pertubuhan anda." />
           ) : (
             <>
               <div className="table-wrap desktop-only" style={{ margin: 0, padding: 0 }}>

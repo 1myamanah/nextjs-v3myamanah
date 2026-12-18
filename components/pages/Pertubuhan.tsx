@@ -112,7 +112,7 @@ export function PertubuhanList() {
       ["ROS Ref No", "Jenis", "Pertubuhan", "Induk", "Tel", "E-mel", "Pimpinan", "Ahli"],
       rows.map((r) => [r.ros_ref || "-", r.type_name || "-", r.name2 ? `${r.name2} (${r.name})` : r.name, r.parent_name2 || r.parent_name || "-", r.tel || "-", r.email || "-", r.pimpinan || 0, r.ahli || 0]),
       "senarai-pertubuhan.pdf",
-      `Skop: ${ctx.scope?.name || "Semua"} · ${fmtNum(rows.length)} rekod`
+      `Pertubuhan: ${ctx.scope?.name || "Semua"} · ${fmtNum(rows.length)} rekod`
     );
   };
 
@@ -432,7 +432,7 @@ export function PertubuhanDetail({ id }: { id: number }) {
               </div>
             )
           ) : users.length === 0 ? (
-            <Empty title="Tiada ahli" sub="Tiada ahli aktif di bawah pertubuhan ini dalam skop semasa." />
+            <Empty title="Tiada ahli" sub="Tiada ahli aktif di bawah pertubuhan ini." />
           ) : (
             <div className="table-wrap desktop-only" style={{ margin: 0, padding: 0 }}>
               <table className="table">

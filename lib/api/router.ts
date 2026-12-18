@@ -131,7 +131,7 @@ export async function handleApi(req: Request): Promise<Response> {
     let auth: any = null;
     if (publicRoute) {
       if (token !== "") {
-        const stored = sessionTouch(token);
+        const stored = await sessionTouch(token);
         if (stored) {
           const sessionUser = await userById(Number(stored.user || 0));
           if (sessionUser && sessionUser.status === "ACTIVE" && (String(sessionUser.type) === "ADMIN" || (await projectLive()))) {
@@ -141,19 +141,19 @@ export async function handleApi(req: Request): Promise<Response> {
       }
     } else {
       if (token === "") fail("Sesi log masuk diperlukan.", 401);
-      const stored = sessionTouch(token);
+      const stored = await sessionTouch(token);
       if (stored === null) fail("Sesi log masuk telah tamat. Sila log masuk semula.", 401);
       const sessionUser = await userById(Number(stored.user || 0));
       if (sessionUser === null) {
-        sessionForget(token);
+        await sessionForget(token);
         fail("Akaun tidak ditemui.", 404);
       }
       if (sessionUser.status !== "ACTIVE") {
-        sessionForget(token);
+        await sessionForget(token);
         fail("Akaun anda belum aktif. Sila hubungi urus setia.", 403);
       }
       if (String(sessionUser.type) !== "ADMIN" && !(await projectLive())) {
-        sessionForget(token);
+        await sessionForget(token);
         fail(maintenanceError(await projectRow()), 403);
       }
       auth = sessionUser;

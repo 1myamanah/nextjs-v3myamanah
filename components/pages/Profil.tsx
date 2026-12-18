@@ -2,7 +2,7 @@
 
 import React, { useRef, useState } from "react";
 import { ImageUp, Loader2, LogOut, Save } from "lucide-react";
-import { api, fmtDate } from "@/lib/client";
+import { api } from "@/lib/client";
 import { useApp } from "../AppProvider";
 import { Avatar, Chip, Field, PageHead } from "../ui";
 
@@ -68,9 +68,10 @@ export function ProfilPage() {
         chip={<Chip tone="brand">{ctx.user?.type || "-"}</Chip>}
       />
 
-      <div className="cols-7-5">
-        <div className="card">
-          <div className="card-title">Maklumat Profil</div>
+      <div className="col gap16">
+        <div className="cols-7-5">
+          <div className="card">
+            <div className="card-title">Maklumat Profil</div>
           <div className="card-sub">Maklumat ini digunakan untuk log masuk dan pengesahan tindakan.</div>
           <div className="col gap14 mt16">
             <div className="row" style={{ gap: 14, alignItems: "center" }}>
@@ -105,18 +106,10 @@ export function ProfilPage() {
             </div>
           </div>
         </div>
+        </div>
 
-        <div className="col gap16">
-          <div className="card">
-            <div className="card-title">Maklumat Akaun</div>
-            <div className="mt12">
-              <div className="kv"><span className="k">No. rujukan</span><span className="v">{u?.ref_no || "-"}</span></div>
-              <div className="kv"><span className="k">Peranan</span><span className="v">{u?.role_name || u?.type || "-"}</span></div>
-              <div className="kv"><span className="k">Status</span><span className="v">{u?.status || "-"}</span></div>
-              <div className="kv"><span className="k">Akaun dicipta</span><span className="v">{u?.date_start ? fmtDate(u.date_start) : "-"}</span></div>
-            </div>
-            <button className="btn danger-soft block mt16" onClick={() => ctx.logout()}><LogOut size={15} /> Log Keluar</button>
-          </div>
+        <div className="mobile-list">
+          <button className="btn danger-soft block" onClick={() => ctx.logout()}><LogOut size={15} /> Log Keluar</button>
         </div>
       </div>
     </div>

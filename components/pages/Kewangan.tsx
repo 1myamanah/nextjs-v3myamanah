@@ -77,7 +77,7 @@ export function KewanganPage() {
       ["Rujukan", "Keterangan", "Bank", "Tarikh", "Trans Type", "Ope", "Jumlah (RM)"],
       rows.map((t) => [t.ref || t.trans_no || "-", t.note || t.description || "-", t.bank || accMap[String(t.acc)]?.bank || "-", fmtDate(t.date), t.type_name || "-", t.ope, Number(t.amount || t.rm || 0).toFixed(2)]),
       "penyata-kewangan.pdf",
-      `Skop: ${ctx.scope?.name || "Semua"} · ${fmtNum(rows.length)} transaksi`
+      `Pertubuhan: ${ctx.scope?.name || "Semua"} · ${fmtNum(rows.length)} transaksi`
     );
   };
 
@@ -262,7 +262,7 @@ function AkaunModal({ open, onClose, onSaved }: { open: boolean; onClose: () => 
     <Modal
       open={open}
       title="Akaun Bank Baharu"
-      sub="Daftarkan akaun bank bagi pertubuhan dalam skop semasa."
+      sub="Daftarkan akaun bank bagi pertubuhan semasa."
       onClose={onClose}
       footer={
         <>

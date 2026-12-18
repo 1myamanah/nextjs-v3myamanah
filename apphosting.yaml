@@ -1,0 +1,28 @@
+runConfig:
+  cpu: 1
+  memoryMiB: 1024
+  minInstances: 0
+  maxInstances: 10
+
+env:
+  - variable: CLOUD_SQL_CONNECTION_NAME
+    value: v3myamanah:us-east4:v3myamanah-instance
+    availability:
+      - BUILD
+      - RUNTIME
+  - variable: CLOUD_SQL_DB
+    value: v3myamanah-database
+    availability:
+      - RUNTIME
+  - variable: CLOUD_SQL_IAM_USER
+    value: firebase-app-hosting-compute@v3myamanah.iam
+    availability:
+      - RUNTIME
+  - variable: MYAMANAH_GCS_BUCKET
+    value: v3myamanah-uploads
+    availability:
+      - RUNTIME
+  - variable: MYAMANAH_APP_URL
+    value: https://myamanah.amanahnegara.my
+    availability:
+      - RUNTIME

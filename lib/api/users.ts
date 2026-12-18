@@ -32,8 +32,8 @@ import {
   randomPassword,
   saveUpload,
   smtpSend,
-  uploadPath,
 } from "./util";
+import { getUpload } from "../storage";
 import { throttleCheck, throttleHit } from "../session";
 
 async function isoSelect(alias: string): Promise<string> {
@@ -54,8 +54,9 @@ async function managementActor(userId: number): Promise<any> {
   return actor;
 }
 
-function fileResponse(filePath: string, mime: string, extra: Record<string, string> = {}): Response {
-  const bytes = fs.readFileSync(filePath);
+async function fileResponse(sub: string, file: string, mime: string, extra: Record<string, string> = {}): Promise<Response> {
+  const bytes = await getUpload(sub, file);
+  if (!bytes) fail("Fail tidak ditemui.", 404);
   return new Response(new Uint8Array(bytes), {
     status: 200,
     headers: {
@@ -393,17 +394,13 @@ export async function handle(ctx: Ctx): Promise<any> {
   if (method === "GET" && segments.length === 3 && segments[0] === "upload" && segments[1] === "avatar") {
     const file = String(segments[2] || "");
     if (!/^ava_[a-f0-9]{12}\.(jpg|png|webp)$/.test(file)) fail("Imej tidak ditemui.", 404);
-    const fp = uploadPath("avatar", file);
-    if (!fp || !fs.existsSync(fp)) fail("Imej tidak ditemui.", 404);
-    return fileResponse(fp, imageMime(file), { "Cache-Control": "public, max-age=86400" });
+    return fileResponse("avatar", file, imageMime(file), { "Cache-Control": "public, max-age=86400" });
   }
 
   if (method === "GET" && segments.length === 3 && segments[0] === "upload" && segments[1] === "activity") {
     const file = String(segments[2] || "");
     if (!/^act_[a-f0-9]{12}\.(jpg|png|webp)$/.test(file)) fail("Imej tidak ditemui.", 404);
-    const fp = uploadPath("activity", file);
-    if (!fp || !fs.existsSync(fp)) fail("Imej tidak ditemui.", 404);
-    return fileResponse(fp, imageMime(file), { "Cache-Control": "public, max-age=86400" });
+    return fileResponse("activity", file, imageMime(file), { "Cache-Control": "public, max-age=86400" });
   }
 
   if (method === "GET" && segments.length === 3 && segments[0] === "upload" && segments[1] === "activity_doc") {
@@ -419,12 +416,10 @@ export async function handle(ctx: Ctx): Promise<any> {
     if (!doc) fail("Lampiran tidak ditemui.", 404);
     const scope = await activityScopeIds(ctx.auth, ctx.scope);
     if (scope !== null && !scope.includes(Number(doc.locality))) fail("Lampiran tidak ditemui.", 404);
-    const fp = uploadPath("activity_doc", file);
-    if (!fp || !fs.existsSync(fp)) fail("Lampiran tidak ditemui.", 404);
     const disposition = String(ctx.query.get("download") || "") === "1" ? "attachment" : "inline";
     const name = file.replace(/["\\\r\n]/g, "");
     const ascii = name.replace(/[^\x20-\x7E]/g, "_");
-    return fileResponse(fp, mimeFor(file), {
+    return fileResponse("activity_doc", file, mimeFor(file), {
       "Cache-Control": "private, max-age=3600",
       "Content-Disposition": `${disposition}; filename="${ascii}"; filename*=UTF-8''${encodeURIComponent(name)}`,
     });
@@ -434,18 +429,14 @@ export async function handle(ctx: Ctx): Promise<any> {
     if (!isManagement(ctx.auth)) fail("Anda tiada kebenaran membuka lampiran kewangan.", 403);
     const file = String(segments[2] || "");
     if (!/^fin_[a-f0-9]{12}\.[a-z0-9]{1,8}$/.test(file)) fail("Lampiran tidak ditemui.", 404);
-    const fp = uploadPath("finance", file);
-    if (!fp || !fs.existsSync(fp)) fail("Lampiran tidak ditemui.", 404);
-    return fileResponse(fp, mimeFor(file), { "Content-Disposition": `inline; filename="${file}"` });
+    return fileResponse("finance", file, mimeFor(file), { "Content-Disposition": `inline; filename="${file}"` });
   }
 
   if (method === "GET" && segments.length === 3 && segments[0] === "upload" && segments[1] === "aduan") {
     if (!isManagement(ctx.auth)) fail("Anda tiada kebenaran membuka lampiran aduan.", 403);
     const file = String(segments[2] || "");
     if (!/^adu_[a-f0-9]{12}\.[a-z0-9]{1,8}$/.test(file)) fail("Lampiran tidak ditemui.", 404);
-    const fp = uploadPath("aduan", file);
-    if (!fp || !fs.existsSync(fp)) fail("Lampiran tidak ditemui.", 404);
-    return fileResponse(fp, mimeFor(file), { "Content-Disposition": `inline; filename="${file}"` });
+    return fileResponse("aduan", file, mimeFor(file), { "Content-Disposition": `inline; filename="${file}"` });
   }
 
   if (method === "GET" && p === "/mydigitalid/status") return ok({ enabled: false });
@@ -1075,7 +1066,7 @@ export async function handle(ctx: Ctx): Promise<any> {
     if (!spec || !spec[1].every((b, i) => bytes[i] === b) || (mime === "image/webp" && bytes.toString("ascii", 8, 12) !== "WEBP")) {
       fail("Format imej mesti JPG, PNG atau WEBP.", 422);
     }
-    const file = saveUpload("avatar", "ava", spec[0], bytes);
+    const file = await saveUpload("avatar", "ava", spec[0], bytes);
     await exec("UPDATE user SET avatar = ? WHERE id = ?", [file, id]);
     await logAction("user", id, "EDIT", Number(actor.id));
     return ok({ avatar: file });

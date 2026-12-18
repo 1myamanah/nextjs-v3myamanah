@@ -5,7 +5,7 @@ import {
   Bell, CalendarDays, Check, Home, Loader2, LogOut, MessageSquarePlus, MessageSquareWarning,
   Receipt, Send, Sparkles, User, Wallet, X,
 } from "lucide-react";
-import { api, fmtDate, fmtNum, fmtRM } from "@/lib/client";
+import { API, api, fmtDate, fmtNum, fmtRM } from "@/lib/client";
 import { useApp } from "./AppProvider";
 import { Avatar, Chip, Empty, Field, Loader, LogoMark, Modal, PasswordModal, Picker, StatusChip, Tabs, Wordmark, useShowMore } from "./ui";
 
@@ -920,7 +920,7 @@ function ActivityDetailModal({ id, user, onClose }: { id: number; user: any; onC
       ) : a ? (
         <div className="col gap14">
           <div className="activity-banner" style={{ height: 170, borderRadius: 16, margin: 0 }}>
-            <img src={a.photo ? `/api/v1/upload/activity/${encodeURIComponent(a.photo)}?token=${encodeURIComponent(ctx.token || "")}` : "/images/aktiviti_default_banner.jpg"} alt="" onError={(e) => { (e.currentTarget as HTMLImageElement).src = "/images/aktiviti_default_banner.jpg"; }} />
+            <img src={a.photo ? `${API}/upload/activity/${encodeURIComponent(a.photo)}?token=${encodeURIComponent(ctx.token || "")}` : "/images/aktiviti_default_banner.jpg"} alt="" onError={(e) => { (e.currentTarget as HTMLImageElement).src = "/images/aktiviti_default_banner.jpg"; }} />
             <div className="shade" />
             <div className="cap">
               <div className="row wrap" style={{ gap: 6 }}>

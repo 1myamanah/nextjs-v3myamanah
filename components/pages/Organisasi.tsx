@@ -2,7 +2,7 @@
 
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { Building2, ImageUp, Loader2, Save } from "lucide-react";
-import { api } from "@/lib/client";
+import { API, api } from "@/lib/client";
 import { useApp } from "../AppProvider";
 import { Field, Loader, PageHead, PasswordModal } from "../ui";
 
@@ -89,7 +89,7 @@ export function OrganisasiPage() {
     return null;
   };
 
-  const logoUrl = project?.owner_logo ? `/api/v1/project/logo?kind=owner&v=${encodeURIComponent(project.owner_logo)}&t=${logoVer}` : "";
+  const logoUrl = project?.owner_logo ? `${API}/project/logo?kind=owner&v=${encodeURIComponent(project.owner_logo)}&t=${logoVer}` : "";
 
   return (
     <div className="col gap16">

@@ -17,7 +17,6 @@ import {
   Menu,
   ChevronDown,
   Search,
-  MapPin,
   X,
   Loader2,
   Receipt,
@@ -25,7 +24,7 @@ import {
   Users,
   UserCog,
 } from "lucide-react";
-import { api, fmtDate, isManagement, roleLabel, SessionUser } from "@/lib/client";
+import { api, fmtDate, isAhli, isManagement, isPimpinan, roleLabel, SessionUser } from "@/lib/client";
 import { AppProvider, useApp } from "./AppProvider";
 import { Avatar, BrandRow, Chip, LogoMark, Wordmark } from "./ui";
 
@@ -72,10 +71,12 @@ function SidebarInner({ onNavigate }: { onNavigate?: () => void }) {
   const pathname = usePathname();
   const router = useRouter();
   const mgmt = isManagement(ctx.user);
+  const pimpinan = isPimpinan(ctx.user);
   const items = NAV.filter((n) => {
     if (!SIDEBAR_KEYS.includes(n.key)) return false;
-    if (!mgmt && (n.key === "pertubuhan" || n.key === "aduan")) return false;
-    return true;
+    if (mgmt) return true;
+    if (pimpinan) return n.key !== "pertubuhan";
+    return ["utama", "mesyuarat", "aktiviti", "aduan"].includes(n.key);
   });
   const activeKey = pageMeta(pathname).key;
   return (
@@ -173,17 +174,18 @@ function ScopeMenu({ onClose }: { onClose: () => void }) {
     return kw ? list.slice(0, 80) : list.slice(0, 40);
   }, [all, q]);
 
-  const choose = (row: any) => {
-    ctx.setScope({ id: Number(row.id), name: row.name2 || row.name, typeName: row.type_name || "" });
+  const choose = (row: any | null) => {
+    if (!row) ctx.setScope({ id: 0, name: "Semua Pertubuhan", typeName: "PENAPIS" });
+    else ctx.setScope({ id: Number(row.id), name: row.name2 || row.name, typeName: row.type_name || "" });
     onClose();
   };
 
   return (
-    <div className="modal-backdrop" onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>
+    <div className="modal-backdrop">
       <div className="modal" style={{ maxWidth: 520 }}>
         <div className="modal-head">
           <div>
-            <div className="modal-title">Pilih Skop Pertubuhan</div>
+            <div className="modal-title">Pilih Pertubuhan</div>
             <div className="modal-sub">Pilih pertubuhan untuk menapis data di seluruh aplikasi.</div>
           </div>
           <button className="icon-btn" onClick={onClose}><X size={18} /></button>
@@ -192,6 +194,14 @@ function ScopeMenu({ onClose }: { onClose: () => void }) {
           <div className="search-box">
             <Search size={15} />
             <input autoFocus value={q} placeholder="Cari nama pertubuhan..." onChange={(e) => setQ(e.target.value)} />
+          </div>
+          <div
+            className={"picker-opt mt8" + (!ctx.scope || !ctx.scope.id ? " sel" : "")}
+            onClick={() => choose(null)}
+            style={{ cursor: "pointer" }}
+          >
+            <span className="opt-label">SEMUA PERTUBUHAN</span>
+            <span className="opt-detail">Kosongkan penapis — papar data semua pertubuhan</span>
           </div>
           {!q && root ? (
             <div className="picker-opt sel mt8" onClick={() => choose(root)} style={{ cursor: "pointer" }}>
@@ -235,6 +245,10 @@ function ShellInner({ children }: { children: React.ReactNode }) {
   const [userMenu, setUserMenu] = useState(false);
   const [notifOpen, setNotifOpen] = useState(false);
   const [notifs, setNotifs] = useState<any[]>([]);
+  const [memberQ, setMemberQ] = useState("");
+  const [searching, setSearching] = useState(false);
+  const [searchOpen, setSearchOpen] = useState(false);
+  const [searchErr, setSearchErr] = useState("");
 
   useEffect(() => {
     if (!ctx.ready) return;
@@ -245,16 +259,30 @@ function ShellInner({ children }: { children: React.ReactNode }) {
 
   useEffect(() => {
     if (!ctx.ready || !ctx.token || !ctx.user) return;
-    if (ctx.user.type === "AHLI") {
-      router.replace("/");
-      return;
-    }
-    // default scope for management: NASIONAL root
-    if (!ctx.scope || !ctx.scope.id) {
-      api("/lokaliti?type=NASIONAL&limit=5", { scope: null }).then((r) => {
-        const root = (r.data?.lokaliti || []).find((x: any) => x.type_name === "NASIONAL" || Number(x.type) === 1) || r.data?.lokaliti?.[0];
-        if (root) ctx.setScope({ id: Number(root.id), name: root.name2 || root.name, typeName: root.type_name || "NASIONAL" });
-      });
+    if (!ctx.scope) {
+      if (isManagement(ctx.user)) {
+        api("/lokaliti?type=NASIONAL&limit=5", { scope: null }).then((r) => {
+          const root = (r.data?.lokaliti || []).find((x: any) => x.type_name === "NASIONAL" || Number(x.type) === 1) || r.data?.lokaliti?.[0];
+          if (root) ctx.setScope({ id: Number(root.id), name: root.name2 || root.name, typeName: root.type_name || "NASIONAL" });
+        });
+      } else {
+        Promise.all([
+          api(`/profile/lokaliti?user=${ctx.user!.id}`, { scope: null }),
+          api("/lokaliti", { scope: null }),
+        ]).then(([pr, lr]) => {
+          const memberships: any[] = pr.ok ? pr.data?.lokalitis || [] : [];
+          const leader = memberships.find((m) => {
+            const role = String(m.role_name || "").toUpperCase();
+            return role.includes("SETIAUSAHA") || role.includes("PENGERUSI") || role.includes("BENDAHARI");
+          });
+          if (!leader) return;
+          const rows: any[] = lr.ok ? lr.data?.lokaliti || [] : [];
+          const own = rows.find((x) => Number(x.id) === Number(leader.id));
+          const parentId = Number(own?.parent || 0);
+          const pick = (parentId > 0 ? rows.find((x) => Number(x.id) === parentId) : null) || own || leader;
+          if (pick) ctx.setScope({ id: Number(pick.id), name: pick.name2 || pick.name, typeName: pick.type_name || leader.type_name || "" });
+        });
+      }
     }
     if (ctx.user?.id) {
       api(`/notifications/mine?user=${ctx.user.id}`).then((r) => {
@@ -268,6 +296,8 @@ function ShellInner({ children }: { children: React.ReactNode }) {
     setDrawer(false);
     setUserMenu(false);
     setNotifOpen(false);
+    setSearchOpen(false);
+    setSearchErr("");
   }, [pathname]);
 
   if (!ctx.ready || !ctx.token || !ctx.user) {
@@ -281,6 +311,7 @@ function ShellInner({ children }: { children: React.ReactNode }) {
 
   const unread = notifs.filter((n) => !n.read_at).length;
   const mgmt = isManagement(ctx.user);
+  const ahli = isAhli(ctx.user);
   const sbLabel = meta.label;
   const openNotif = async (n: any) => {
     setNotifOpen(false);
@@ -289,6 +320,36 @@ function ShellInner({ children }: { children: React.ReactNode }) {
       setNotifs((list) => list.map((x) => (x.id === n.id ? { ...x, read_at: new Date().toISOString() } : x)));
     }
     router.push("/notifikasi");
+  };
+  const submitMemberSearch = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setSearchErr("");
+    const digits = memberQ.replace(/\D/g, "");
+    if (!digits) {
+      setSearchErr("Masukkan nombor MyKad ahli.");
+      return;
+    }
+    setSearching(true);
+    try {
+      const r = await api(`/users?q=${encodeURIComponent(digits)}&type=AHLI&limit=10&user=${ctx.user?.id || 0}`, { scope: null });
+      if (!r.ok) {
+        setSearchErr(r.error || "Gagal mencari ahli.");
+        return;
+      }
+      const list: any[] = r.data?.users || [];
+      const hit =
+        list.find((u) => String(u.mykad || "").replace(/\D/g, "") === digits) ||
+        (list.length === 1 ? list[0] : list.find((u) => String(u.mykad || "").replace(/\D/g, "").includes(digits)));
+      if (!hit) {
+        setSearchErr("Ahli dengan MyKad tersebut tidak ditemui.");
+        return;
+      }
+      setMemberQ("");
+      setSearchOpen(false);
+      router.push(`/keahlian/detail?id=${hit.id}`);
+    } finally {
+      setSearching(false);
+    }
   };
 
   return (
@@ -309,26 +370,37 @@ function ShellInner({ children }: { children: React.ReactNode }) {
           <button className="menu-btn" onClick={() => setDrawer(true)} aria-label="Menu">
             <Menu size={18} />
           </button>
-          <div className="hide-860 hide-mobile-desktop row" style={{ flex: 1, gap: 8, fontSize: 10.5, fontWeight: 800, letterSpacing: 1.1, color: "#98A2B3" }}>
+          <div className="topbar-crumb hide-860 row">
             <span>MYAMANAH</span>
             <span style={{ color: "#D0D5DD" }}>/</span>
             <span style={{ color: "#0D1526" }}>{sbLabel}</span>
           </div>
-          <div className="topbar-mobile-label">{sbLabel}</div>
+          <form className="topbar-search" onSubmit={submitMemberSearch}>
+            <Search size={15} />
+            <input
+              value={memberQ}
+              onChange={(e) => setMemberQ(e.target.value)}
+              placeholder="MYKAD AHLI"
+              aria-label="Cari ahli mengikut MyKad"
+            />
+            {searching ? <Loader2 size={15} className="spin" /> : null}
+          </form>
+          <button
+            type="button"
+            className="icon-btn topbar-search-btn"
+            onClick={() => { setMemberQ(""); setSearchErr(""); setSearchOpen(true); }}
+            aria-label="Cari ahli"
+          >
+            <Search size={18} />
+          </button>
 
           {ctx.scope ? (
-            <button className="scope-chip on hide-860" onClick={() => setScopeOpen(true)} title="Tukar skop">
-              <MapPin size={16} />
+            <button className={"scope-chip on" + (ahli ? " hide-860" : "")} onClick={() => setScopeOpen(true)} title="Tukar pertubuhan">
               <div style={{ minWidth: 0, textAlign: "left" }}>
-                <div className="scope-type">{ctx.scope.typeName || "SKOP"}</div>
+                <div className="scope-type">{ctx.scope.typeName || "PERTUBUHAN"}</div>
                 <div className="scope-name">{ctx.scope.name}</div>
               </div>
               <ChevronDown size={15} />
-            </button>
-          ) : null}
-          {ctx.scope ? (
-            <button className="icon-btn" onClick={() => setScopeOpen(true)} title="Tukar skop">
-              <MapPin size={18} />
             </button>
           ) : null}
 
@@ -403,6 +475,41 @@ function ShellInner({ children }: { children: React.ReactNode }) {
         </main>
       </div>
       {scopeOpen ? <ScopeMenu onClose={() => setScopeOpen(false)} /> : null}
+      {searchOpen ? (
+        <div className="modal-backdrop">
+          <div className="modal" style={{ maxWidth: 460 }}>
+            <div className="modal-head">
+              <div>
+                <div className="modal-title">Cari Ahli</div>
+                <div className="modal-sub">Masukkan nombor MyKad untuk memaparkan maklumat ahli.</div>
+              </div>
+              <button type="button" className="icon-btn" onClick={() => setSearchOpen(false)} aria-label="Tutup">
+                <X size={18} />
+              </button>
+            </div>
+            <div className="modal-body">
+              <form className="search-box" onSubmit={submitMemberSearch}>
+                <Search size={15} />
+                <input
+                  autoFocus
+                  value={memberQ}
+                  onChange={(e) => { setMemberQ(e.target.value); setSearchErr(""); }}
+                  placeholder="MYKAD AHLI"
+                  inputMode="numeric"
+                  aria-label="Cari ahli mengikut MyKad"
+                />
+                {searching ? (
+                  <Loader2 size={15} className="spin" style={{ position: "absolute", left: "auto", right: 12, top: "50%", transform: "translateY(-50%)", color: "var(--brand)" }} />
+                ) : null}
+              </form>
+              {searchErr ? <div className="note danger mt12">{searchErr}</div> : null}
+              <button type="button" className="btn block mt12" onClick={submitMemberSearch} disabled={searching}>
+                {searching ? <Loader2 size={15} className="spin" /> : <Search size={15} />} Cari Ahli
+              </button>
+            </div>
+          </div>
+        </div>
+      ) : null}
     </div>
   );
 }

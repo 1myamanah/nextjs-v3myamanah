@@ -3,7 +3,7 @@
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { ArrowLeft, CalendarDays, Clock, Download, ExternalLink, MapPin, Plus, Sparkles, Users } from "lucide-react";
-import { api, fmtDate, fmtNum, fmtRM, getQueryParam } from "@/lib/client";
+import { API, api, fmtDate, fmtNum, fmtRM, getQueryParam } from "@/lib/client";
 import { useApp } from "../AppProvider";
 import { Avatar, Chip, Empty, Field, Loader, PageHead, Picker, SearchInput, StatusChip, Tabs, useShowMore } from "../ui";
 import { exportTablePdf } from "@/lib/pdf";
@@ -84,7 +84,7 @@ export function AktivitiList({ group }: { group: "MESYUARAT" | "AKTIVITI" }) {
       ["Rujukan", "Nama", "Jenis", "Pertubuhan", "Tarikh", "Hadir", "Status"],
       filtered.map((a) => [a.ref_no || "-", a.name || "-", a.type_name || "-", a.lokaliti_name || "-", fmtDate(a.date_start, true), a.hadir || 0, a.status || "-"]),
       `senarai-${noun.toLowerCase()}.pdf`,
-      `Skop: ${ctx.scope?.name || "Semua"} · ${fmtNum(filtered.length)} rekod`
+      `Pertubuhan: ${ctx.scope?.name || "Semua"} · ${fmtNum(filtered.length)} rekod`
     );
   };
 
@@ -232,7 +232,7 @@ export function AktivitiDetail({ id }: { id: number }) {
 
   if (loading) return <div className="card"><Loader label="Memuatkan aktiviti..." /></div>;
   if (!a) return <div className="card"><Empty title="Aktiviti tidak ditemui" /></div>;
-  const img = a.photo ? `/api/v1/upload/activity/${a.photo}` : "/images/aktiviti_default_banner.jpg";
+  const img = a.photo ? `${API}/upload/activity/${a.photo}` : "/images/aktiviti_default_banner.jpg";
   const agendas = a.agendas || [];
   const attendees = a.attendees || [];
   const docs = a.documents || [];
@@ -297,7 +297,7 @@ export function AktivitiDetail({ id }: { id: number }) {
                   <div className="micro mb8">LAMPIRAN</div>
                   <div className="row wrap">
                     {docs.map((d: any) => (
-                      <a key={d.id} className="btn ghost sm" href={`/api/v1/upload/activity/${encodeURIComponent(d.file)}?token=${encodeURIComponent(ctx.token)}`} target="_blank" rel="noreferrer">
+                      <a key={d.id} className="btn ghost sm" href={`${API}/upload/activity/${encodeURIComponent(d.file)}?token=${encodeURIComponent(ctx.token)}`} target="_blank" rel="noreferrer">
                         {d.name}
                       </a>
                     ))}

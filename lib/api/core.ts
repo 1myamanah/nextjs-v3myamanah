@@ -299,7 +299,7 @@ export async function stats(): Promise<any> {
   const lokalitiByType: Record<string, number> = {};
   let totalLokaliti = 0;
   for (const r of await q(
-    "SELECT lt.name, COUNT(*) AS c FROM lokaliti l JOIN lokaliti_type lt ON lt.id = l.type GROUP BY lt.name ORDER BY l.type"
+    "SELECT lt.name, COUNT(*) AS c FROM lokaliti l JOIN lokaliti_type lt ON lt.id = l.type GROUP BY lt.name, l.type ORDER BY l.type"
   )) {
     lokalitiByType[String(r.name)] = Number(r.c);
     totalLokaliti += Number(r.c);
@@ -490,7 +490,7 @@ export async function logAction(table: string, tableId: number, action: string, 
 
 export async function loginPayload(user: any, session?: string | null): Promise<any> {
   const { sessionPut } = await import("../session");
-  const token = session ?? sessionPut({ user: Number(user.id), userType: String(user.type) });
+  const token = session ?? (await sessionPut({ user: Number(user.id), userType: String(user.type) }));
   return {
     user,
     project: await projectRow(),

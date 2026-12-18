@@ -2,7 +2,7 @@
 
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { Loader2, MessageSquarePlus, Paperclip, Send } from "lucide-react";
-import { api, fmtDate, fmtNum, isManagement } from "@/lib/client";
+import { API, api, fmtDate, fmtNum, isManagement } from "@/lib/client";
 import { useApp } from "../AppProvider";
 import { Chip, Empty, Field, Loader, Modal, PageHead, Picker, SearchInput, Tabs, useShowMore } from "../ui";
 
@@ -253,7 +253,7 @@ function AduanDetail({ id, mgmt, onClose, onChanged }: { id: number; mgmt: boole
           </div>
           {bodyOf(c.note) ? <div className="note" style={{ whiteSpace: "pre-wrap" }}>{bodyOf(c.note)}</div> : null}
           {c.attach ? (
-            <a className="btn ghost sm" style={{ width: "fit-content" }} href={`/api/v1/upload/aduan/${encodeURIComponent(c.attach)}?token=${encodeURIComponent(ctx.token)}`} target="_blank" rel="noreferrer">
+            <a className="btn ghost sm" style={{ width: "fit-content" }} href={`${API}/upload/aduan/${encodeURIComponent(c.attach)}?token=${encodeURIComponent(ctx.token)}`} target="_blank" rel="noreferrer">
               <Paperclip size={14} /> {c.attach}
             </a>
           ) : null}

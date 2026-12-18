@@ -383,7 +383,7 @@ export async function handle(ctx: Ctx): Promise<any> {
          WHERE u.id = ?${where} LIMIT 1`,
         [memberId, ...params]
       );
-      if (!found) errors.member = "Ahli tidak sah atau di luar skop anda.";
+      if (!found) errors.member = "Ahli tidak sah atau di luar pertubuhan anda.";
     }
     if (!FEE_PAY_METHODS.includes(methodValue)) errors.method = "Pilih kaedah bayaran yang sah.";
     const passError = await feePasswordError(actorId, String(body.password ?? ""));

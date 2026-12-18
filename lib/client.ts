@@ -1,6 +1,6 @@
 "use client";
 
-export const API = "/api/v1";
+export const API = (process.env.NEXT_PUBLIC_API_BASE || "/api/v1").replace(/\/+$/, "");
 
 export type SessionUser = {
   id: number;
@@ -161,6 +161,16 @@ export function roleLabel(type?: string): string {
 
 export function isManagement(u?: SessionUser | null): boolean {
   return !!u && ["ADMIN", "MANAGER", "STAFF"].includes(String(u.type || ""));
+}
+
+export function isPimpinan(u?: SessionUser | null): boolean {
+  if (!u || isManagement(u)) return false;
+  const role = String(u.role_name || "").trim().toUpperCase();
+  return role !== "" && !role.startsWith("AHLI");
+}
+
+export function isAhli(u?: SessionUser | null): boolean {
+  return !!u && !isManagement(u) && !isPimpinan(u);
 }
 
 export function apiErrorMessage(e: any, fallback = "Ralat berlaku. Sila cuba lagi."): string {

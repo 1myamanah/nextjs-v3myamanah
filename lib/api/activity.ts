@@ -16,7 +16,8 @@ import {
   userById,
   faceSupported,
 } from "./core";
-import { pad, randomHex, saveUpload, uploadPath } from "./util";
+import { pad, randomHex, saveUpload } from "./util";
+import { deleteUpload } from "../storage";
 import fs from "fs";
 
 function normalizeDt(value: string): string | null {
@@ -811,7 +812,7 @@ export async function handle(ctx: Ctx) {
     for (const f of docFiles) {
       if (/^doc_[a-f0-9]{12}\.[a-z0-9]{1,8}$/.test(f)) {
         try {
-          fs.unlinkSync(uploadPath("activity_doc", f));
+          await deleteUpload("activity_doc", f);
         } catch {}
       }
     }
@@ -1175,7 +1176,7 @@ export async function handle(ctx: Ctx) {
     };
     if (!ext || !docMimes[ext]) fail("Format fail tidak dibenarkan.", 422);
     if (!name) name = `Lampiran.${ext}`;
-    const file = saveUpload("activity_doc", "doc", ext, bytes!);
+    const file = await saveUpload("activity_doc", "doc", ext, bytes!);
     const r = await exec(
       "INSERT INTO attachment (table_name, table_id, user, file, mime, size) VALUES ('activity', ?, ?, ?, ?, ?)",
       [activityId, Number(actor.id), file, docMimes[ext], bytes!.length]
@@ -1203,7 +1204,7 @@ export async function handle(ctx: Ctx) {
     const file = String(row.file || "");
     if (/^doc_[a-f0-9]{12}\.[a-z0-9]{1,8}$/.test(file)) {
       try {
-        fs.unlinkSync(uploadPath("activity_doc", file));
+        await deleteUpload("activity_doc", file);
       } catch {}
     }
     await logAction("attachment", id, "DELETE", Number(actor.id));
@@ -1238,7 +1239,7 @@ export async function handle(ctx: Ctx) {
     if (!spec || !spec[1].every((b, i) => bytes![i] === b) || (mime === "image/webp" && bytes!.toString("ascii", 8, 12) !== "WEBP")) {
       fail("Format imej mesti JPG, PNG atau WEBP.", 422);
     }
-    const photo = saveUpload("activity", "act", spec[0], bytes!);
+    const photo = await saveUpload("activity", "act", spec[0], bytes!);
     return ok({ photo });
   }
 

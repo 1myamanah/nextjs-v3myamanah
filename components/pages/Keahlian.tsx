@@ -117,7 +117,7 @@ export function KeahlianPage() {
   const exportPdf = async () => {
     const cols = ["No. Ahli", "Nama Ahli", "No. Kad Pengurusan", "Pertubuhan", "No. Telefon", "E-mel", "Status"];
     const body = rows.map((u) => [u.ref_no || "-", u.name || "-", u.mykad || "-", u.lokaliti_name || u.kawasan_name || "-", u.tel || "-", u.email || "-", u.status || "-"]);
-    await exportTablePdf("Senarai Ahli", cols, body, "senarai-ahli.pdf", `Skop: ${ctx.scope?.name || "Semua"} · ${fmtNum(total)} rekod`);
+    await exportTablePdf("Senarai Ahli", cols, body, "senarai-ahli.pdf", `Pertubuhan: ${ctx.scope?.name || "Semua"} · ${fmtNum(total)} rekod`);
   };
 
   const tabCount = (k: string) => {

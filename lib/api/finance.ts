@@ -11,8 +11,8 @@ import {
   roleFilled,
   userById,
 } from "./core";
-import { uploadPath, validDateYmd } from "./util";
-import { uploadsDir } from "../session";
+import { validDateYmd } from "./util";
+import { putUpload } from "../storage";
 
 export async function financeBankRows(includeCash = true): Promise<{ id: number; iso: string; name: string }[]> {
   try {
@@ -311,7 +311,7 @@ export async function handle(ctx: Ctx): Promise<any> {
     const id = Number(r.insertId);
     await logAction("finance_trans", id, "ADD", Number(actor.id));
     if (attachFile !== "" && attachBytes) {
-      fs.writeFileSync(uploadPath("finance", attachFile) || `${uploadsDir("finance")}/${attachFile}`, attachBytes);
+      await putUpload("finance", attachFile, attachBytes);
       await exec("INSERT INTO attachment (table_name, table_id, user, file) VALUES ('finance_trans', ?, ?, ?)", [
         id,
         Number(actor.id),
