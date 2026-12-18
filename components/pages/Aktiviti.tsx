@@ -174,7 +174,7 @@ export function AktivitiList({ group }: { group: "MESYUARAT" | "AKTIVITI" }) {
                   </thead>
                   <tbody>
                     {filtered.map((a) => (
-                      <tr key={a.id} style={{ cursor: "pointer" }} onClick={() => router.push(`/aktiviti/${a.id}`)}>
+                      <tr key={a.id} style={{ cursor: "pointer" }} onClick={() => router.push(`/aktiviti/detail?id=${a.id}`)}>
                         <td className="nowrap tiny w700 faint">{a.ref_no || "-"}</td>
                         <td>
                           <div className="cell-main">{a.name}</div>
@@ -191,7 +191,7 @@ export function AktivitiList({ group }: { group: "MESYUARAT" | "AKTIVITI" }) {
               </div>
               <div className="mobile-list">
                 {mob.visible.map((a) => (
-                  <div className="mobile-card" key={a.id} onClick={() => router.push(`/aktiviti/${a.id}`)}>
+                  <div className="mobile-card" key={a.id} onClick={() => router.push(`/aktiviti/detail?id=${a.id}`)}>
                     <div className="row between">
                       <span className="tiny faint w700">{a.ref_no || "-"}</span>
                       <Chip tone={ACT_TONE[a.status] || "neutral"} sm>{a.status}</Chip>
@@ -242,7 +242,7 @@ export function AktivitiDetail({ id }: { id: number }) {
       <div className="row between wrap">
         <button className="btn ghost sm" onClick={() => router.push(groupOf(a) === "MESYUARAT" ? "/mesyuarat" : "/aktiviti")}><ArrowLeft size={14} /> Kembali</button>
         <div className="row">
-          <button className="btn ghost sm" onClick={() => router.push(`/aktiviti/${id}/edit`)}>Kemas Kini</button>
+          <button className="btn ghost sm" onClick={() => router.push(`/aktiviti/edit?id=${id}`)}>Kemas Kini</button>
         </div>
       </div>
 
@@ -427,7 +427,7 @@ export function AktivitiForm({ id }: { id?: number }) {
       return;
     }
     ctx.toast(editing ? "Aktiviti dikemas kini." : "Aktiviti disimpan.");
-    router.push(`/aktiviti/${r.data?.activity?.id || r.data?.id || id}`);
+    router.push(`/aktiviti/detail?id=${r.data?.activity?.id || r.data?.id || id}`);
   };
 
   if (loading) return <div className="card"><Loader /></div>;

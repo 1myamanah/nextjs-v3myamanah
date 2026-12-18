@@ -126,7 +126,7 @@ export function KeahlianPage() {
   };
 
   const openDetail = async (u: any) => {
-    router.push(`/keahlian/${u.id}`);
+    router.push(`/keahlian/detail?id=${u.id}`);
   };
 
   return (

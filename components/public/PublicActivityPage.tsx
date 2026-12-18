@@ -27,7 +27,12 @@ export function PublicActivityPage({ refNo }: { refNo?: string }) {
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    const rf = refNo || getQueryParam("ref").trim();
+    let pathRef = "";
+    if (!refNo && typeof window !== "undefined") {
+      const m = window.location.pathname.match(/^\/([A-Za-z0-9]{2,24})\/([A-Za-z0-9]{4,32})\/?$/);
+      if (m) pathRef = `${m[1]}/${m[2]}`;
+    }
+    const rf = refNo || getQueryParam("ref").trim() || pathRef;
     setRef(rf);
     if (!rf) {
       setError("Pautan tidak ditemui.");

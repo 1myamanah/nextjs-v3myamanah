@@ -21,7 +21,7 @@ export function BackupPage() {
   const download = async () => {
     setDownloading(true);
     try {
-      const res = await fetch("/api/v1/backup/download", { headers: { Authorization: `Bearer ${ctx.token}` } });
+      const res = await fetch(`/api/v1/backup/download?token=${encodeURIComponent(ctx.token)}`, { headers: { Authorization: `Bearer ${ctx.token}` } });
       if (!res.ok) {
         let msg = "Gagal memuat turun sandaran.";
         try {

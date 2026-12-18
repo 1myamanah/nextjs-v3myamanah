@@ -8,7 +8,8 @@
     "start": "next start",
     "lint": "next lint",
     "db:migrate": "node scripts/db-migrate.mjs",
-    "db:migrate:data": "node scripts/db-migrate-data.mjs"
+    "db:migrate:data": "node scripts/db-migrate-data.mjs",
+    "build:static": "node scripts/static-export.mjs"
   },
   "dependencies": {
     "bcryptjs": "^3.0.2",

@@ -280,7 +280,7 @@ export function DashboardPage() {
                   filteredActs.slice(0, 6).map((a) => (
                     <button
                       key={a.id}
-                      onClick={() => router.push(`/aktiviti/${a.id}`)}
+                      onClick={() => router.push(`/aktiviti/detail?id=${a.id}`)}
                       className="row top"
                       style={{ width: "100%", textAlign: "left", border: 0, background: "transparent", padding: "10px 0", borderBottom: "1px solid #E9ECF2", gap: 11 }}
                     >

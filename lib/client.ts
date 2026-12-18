@@ -81,7 +81,10 @@ export async function api<T = any>(
   const scopeId = opts.scope ?? getScope()?.id ?? null;
   if (scopeId) url += (url.includes("?") ? "&" : "?") + "scope=" + scopeId;
   const headers: Record<string, string> = {};
-  if (token) headers.Authorization = "Bearer " + token;
+  if (token) {
+    headers.Authorization = "Bearer " + token;
+    url += (url.includes("?") ? "&" : "?") + "token=" + encodeURIComponent(token);
+  }
   let body: string | undefined;
   if (opts.body !== undefined) {
     headers["Content-Type"] = "application/json";

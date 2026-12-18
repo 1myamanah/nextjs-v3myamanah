@@ -217,7 +217,7 @@ export function PertubuhanList() {
                   </thead>
                   <tbody>
                     {paged.map((r) => (
-                      <tr key={r.id} style={{ cursor: "pointer" }} onClick={() => router.push(`/pertubuhan/${r.id}`)}>
+                      <tr key={r.id} style={{ cursor: "pointer" }} onClick={() => router.push(`/pertubuhan/detail?id=${r.id}`)}>
                         <td className="nowrap w700" style={{ color: "#0D1526", fontSize: 11.5 }}>{r.ros_ref || "-"}</td>
                         <td><Chip tone={TYPE_TONE[r.type_name] || "neutral"} sm>{r.type_name}</Chip></td>
                         <td>
@@ -239,7 +239,7 @@ export function PertubuhanList() {
 
               <div className="mobile-list">
                 {mob.visible.map((r) => (
-                  <div className="mobile-card" key={r.id} onClick={() => router.push(`/pertubuhan/${r.id}`)}>
+                  <div className="mobile-card" key={r.id} onClick={() => router.push(`/pertubuhan/detail?id=${r.id}`)}>
                     <div className="row between">
                       <Chip tone={TYPE_TONE[r.type_name] || "neutral"} sm>{r.type_name}</Chip>
                       <span className="tiny faint w700">{r.ros_ref || "-"}</span>
@@ -324,7 +324,7 @@ export function PertubuhanDetail({ id }: { id: number }) {
       <div className="row between wrap">
         <button className="btn ghost sm" onClick={() => router.push("/pertubuhan")}><ArrowLeft size={14} /> Kembali</button>
         <div className="row">
-          <button className="btn ghost sm" onClick={() => router.push(`/pertubuhan/${id}/edit`)}><Pencil size={14} /> Kemas Kini</button>
+          <button className="btn ghost sm" onClick={() => router.push(`/pertubuhan/edit?id=${id}`)}><Pencil size={14} /> Kemas Kini</button>
           <button className="btn danger-soft sm" onClick={() => setDelOpen(true)}><Trash2 size={14} /> Hapus</button>
         </div>
       </div>
@@ -374,7 +374,7 @@ export function PertubuhanDetail({ id }: { id: number }) {
         {children.length ? (
           <div className="row wrap mt12">
             {children.slice(0, 12).map((c: any) => (
-              <button key={c.id} className="chip info" style={{ border: 0 }} onClick={() => router.push(`/pertubuhan/${c.id}`)}>{c.name}</button>
+              <button key={c.id} className="chip info" style={{ border: 0 }} onClick={() => router.push(`/pertubuhan/detail?id=${c.id}`)}>{c.name}</button>
             ))}
           </div>
         ) : null}
@@ -421,7 +421,7 @@ export function PertubuhanDetail({ id }: { id: number }) {
             ) : (
               <div className="col">
                 {acts.map((a: any) => (
-                  <button key={a.id} className="row between" style={{ border: 0, background: "transparent", padding: "10px 0", borderBottom: "1px solid #E9ECF2", textAlign: "left" }} onClick={() => router.push(`/aktiviti/${a.id}`)}>
+                  <button key={a.id} className="row between" style={{ border: 0, background: "transparent", padding: "10px 0", borderBottom: "1px solid #E9ECF2", textAlign: "left" }} onClick={() => router.push(`/aktiviti/detail?id=${a.id}`)}>
                     <span>
                       <span className="cell-main" style={{ display: "block" }}>{a.name}</span>
                       <span className="tiny faint">{fmtDate(a.date_start, true)} · {a.venue || "-"}</span>
@@ -447,7 +447,7 @@ export function PertubuhanDetail({ id }: { id: number }) {
                 </thead>
                 <tbody>
                   {users.map((u) => (
-                    <tr key={u.id} style={{ cursor: "pointer" }} onClick={() => router.push(`/keahlian/${u.id}`)}>
+                    <tr key={u.id} style={{ cursor: "pointer" }} onClick={() => router.push(`/keahlian/detail?id=${u.id}`)}>
                       <td className="tiny faint w700">{u.ref_no}</td>
                       <td>
                         <span className="row" style={{ gap: 8 }}>
@@ -604,7 +604,7 @@ export function PertubuhanForm({ id }: { id?: number }) {
     ctx.toast(editing ? "Pertubuhan dikemas kini." : "Pertubuhan didaftarkan.");
     setPwOpen(false);
     const newId = r.data?.lokaliti?.id || id;
-    router.push(`/pertubuhan/${newId}`);
+    router.push(`/pertubuhan/detail?id=${newId}`);
     return null;
   };
 
@@ -613,7 +613,7 @@ export function PertubuhanForm({ id }: { id?: number }) {
   return (
     <div className="col gap16">
       <div className="row between wrap">
-        <button className="btn ghost sm" onClick={() => router.push(editing ? `/pertubuhan/${id}` : "/pertubuhan")}><ArrowLeft size={14} /> Kembali</button>
+        <button className="btn ghost sm" onClick={() => router.push(editing ? `/pertubuhan/detail?id=${id}` : "/pertubuhan")}><ArrowLeft size={14} /> Kembali</button>
         <div className="row">
           <button className="btn" onClick={() => { setErrs({}); setPwOpen(true); }}>Simpan</button>
         </div>

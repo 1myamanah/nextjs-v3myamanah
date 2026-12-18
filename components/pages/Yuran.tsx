@@ -202,7 +202,7 @@ export function YuranPage() {
                       <tr key={f.id}>
                         <td><input type="checkbox" checked={sel.has(Number(f.id))} onChange={() => toggle(Number(f.id))} style={{ width: 15, height: 15 }} /></td>
                         <td>
-                          <button className="link blue w700" style={{ fontSize: 12.5, textAlign: "left" }} onClick={() => router.push(`/keahlian/${f.user}`)}>{f.user_name}</button>
+                          <button className="link blue w700" style={{ fontSize: 12.5, textAlign: "left" }} onClick={() => router.push(`/keahlian/detail?id=${f.user}`)}>{f.user_name}</button>
                           <div className="cell-sub">{f.ref_no} · {f.mykad}</div>
                         </td>
                         <td style={{ fontSize: 11.5 }}>{f.lokaliti_name2 || f.lokaliti_name || "-"}</td>
@@ -220,7 +220,7 @@ export function YuranPage() {
                 {mob.visible.map((f) => (
                   <div className="mobile-card" key={f.id}>
                     <div className="row between">
-                      <button className="link blue w700" style={{ fontSize: 12.5 }} onClick={() => router.push(`/keahlian/${f.user}`)}>{f.user_name}</button>
+                      <button className="link blue w700" style={{ fontSize: 12.5 }} onClick={() => router.push(`/keahlian/detail?id=${f.user}`)}>{f.user_name}</button>
                       <StatusChip status={f.status} />
                     </div>
                     <div className="row between mt8 small muted">
