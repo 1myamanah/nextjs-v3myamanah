@@ -510,7 +510,7 @@ export async function handle(ctx: Ctx): Promise<any> {
     const threshold = 0.55;
     let matchedUserId = 0;
     if (email !== "") {
-      const row = await q1("SELECT id, face_descriptor, face_image FROM user WHERE LOWER(email) = LOWER(?) LIMIT 1", [email]);
+      const row = await q1("SELECT id, face_descriptor, face_image FROM user WHERE LOWER(email) = LOWER(?) ORDER BY id LIMIT 1", [email]);
       if (!row) fail("Tiada akaun dengan e-mel tersebut.", 404);
       const templates = faceTemplates(String(row.face_descriptor || ""));
       if (!templates.length) fail("Muka belum didaftarkan untuk akaun ini. Sila rekod muka melalui profil anda.", 403);

@@ -380,7 +380,8 @@ export async function handle(ctx: Ctx) {
     const loginKey = `login:${ctx.ip}:${email.toLowerCase()}`;
     throttleCheck(loginKey, 8, 600);
     throttleCheck(`login-ip:${ctx.ip}`, 60, 600);
-    const found = await q1("SELECT id, passw FROM user WHERE LOWER(email) = LOWER(?) LIMIT 1", [email]);
+    // ORDER BY id: duplicate emails exist in legacy data; always resolve the oldest account.
+    const found = await q1("SELECT id, passw FROM user WHERE LOWER(email) = LOWER(?) ORDER BY id LIMIT 1", [email]);
     let verified = false;
     if (found) {
       const stored = String(found.passw || "");
