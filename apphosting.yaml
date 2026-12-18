@@ -26,3 +26,7 @@ env:
     value: https://myamanah.amanahnegara.my
     availability:
       - RUNTIME
+  - variable: MYAMANAH_ENABLE_MAIL
+    value: "1"
+    availability:
+      - RUNTIME
