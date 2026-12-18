@@ -39,6 +39,96 @@ function publicBase(ctx: Ctx): string {
   return `${proto}://${ctx.headers.get("host") || ctx.url.host}`;
 }
 
+async function firebaseHttpPost(endpoint: string, payload: any): Promise<{ status: number; json: any }> {
+  const row = await firebaseConfigRow();
+  const key = String(row.firebase_api_key || "").trim();
+  if (!key) return { status: 0, json: { error: { message: "FIREBASE_NOT_CONFIGURED" } } };
+  try {
+    const res = await fetch(`https://identitytoolkit.googleapis.com/v1/${endpoint}?key=${encodeURIComponent(key)}`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Accept: "application/json" },
+      body: JSON.stringify(payload),
+      signal: AbortSignal.timeout(20000),
+    });
+    const text = await res.text();
+    let json: any = {};
+    try {
+      json = JSON.parse(text);
+    } catch {}
+    return { status: res.status, json };
+  } catch {
+    return { status: 0, json: { error: { message: "FIREBASE_UNAVAILABLE" } } };
+  }
+}
+
+async function firebaseLookupIdToken(idToken: string): Promise<any | null> {
+  if (!idToken || idToken.length > 8192) return null;
+  const res = await firebaseHttpPost("accounts:lookup", { idToken });
+  if (res.status !== 200) return null;
+  const user = res.json?.users?.[0];
+  if (!user || String(user.localId || "").trim() === "") return null;
+  return user;
+}
+
+async function firebaseFindLocalUser(fbUser: any): Promise<any | null> {
+  const uid = String(fbUser.localId || "").trim();
+  if (uid && (await hasColumn("user", "firebase_uid"))) {
+    const byUid = await q1("SELECT id FROM user WHERE firebase_uid = ? LIMIT 1", [uid]);
+    if (byUid && Number(byUid.id) > 0) return byUid;
+  }
+  const email = String(fbUser.email || "").trim().toLowerCase();
+  if (email) {
+    const byEmail = await q1("SELECT id FROM user WHERE LOWER(email) = LOWER(?) LIMIT 1", [email]);
+    if (byEmail && Number(byEmail.id) > 0) return byEmail;
+  }
+  const phone = phoneDigits(String(fbUser.phoneNumber || ""));
+  if (phone) {
+    const byPhone = await q1("SELECT id FROM user WHERE tel IN (?, ?, ?) LIMIT 1", ["+60" + phone, "0" + phone, phone]);
+    if (byPhone && Number(byPhone.id) > 0) return byPhone;
+  }
+  return null;
+}
+
+async function firebaseCompleteLogin(idToken: string, ctx: Ctx): Promise<any> {
+  throttleCheck(`flogin-ip:${ctx.ip}`, 60, 600);
+  const fbUser = await firebaseLookupIdToken(idToken);
+  if (!fbUser) {
+    throttleHit(`flogin-ip:${ctx.ip}`, 600);
+    fail("Pengesahan Firebase tidak sah atau telah tamat tempoh.", 401);
+  }
+  const found = await firebaseFindLocalUser(fbUser);
+  if (!found) fail("Tiada akaun MYAMANAH didaftarkan untuk akaun Firebase ini.", 404);
+  const user = await userById(Number(found.id));
+  if (!user) fail("Akaun tidak ditemui.", 404);
+  if (user.status !== "ACTIVE") fail("Akaun anda belum aktif. Sila hubungi urus setia.", 403);
+  if (String(user.type) !== "ADMIN" && !(await projectLive())) fail(maintenanceError(await projectRow()), 403);
+  const localEmail = String(user.email || "").trim().toLowerCase();
+  const fbEmail = String(fbUser.email || "").trim().toLowerCase();
+  if (localEmail !== "" && fbEmail !== localEmail) {
+    fail("E-mel akaun Firebase tidak sepadan dengan akaun MYAMANAH anda.", 403);
+  }
+  if (localEmail !== "" && !fbUser.emailVerified) {
+    fail("Sila sahkan e-mel anda sebelum log masuk.", 403);
+  }
+  const uid = String(fbUser.localId || "").trim();
+  if (uid && (await hasColumn("user", "firebase_uid"))) {
+    try {
+      await exec("UPDATE user SET firebase_uid = '' WHERE firebase_uid = ? AND id <> ?", [uid, Number(user.id)]);
+      const cols = await tableColumns("user");
+      if (cols.has("email_verified_at")) {
+        await exec("UPDATE user SET firebase_uid = ?, email_verified_at = COALESCE(email_verified_at, NOW()) WHERE id = ?", [
+          uid,
+          Number(user.id),
+        ]);
+      } else {
+        await exec("UPDATE user SET firebase_uid = ? WHERE id = ?", [uid, Number(user.id)]);
+      }
+    } catch {}
+  }
+  await logAction("user", Number(user.id), "LOGIN", Number(user.id));
+  return loginPayload(user);
+}
+
 export async function registerMember(
   data: any,
   requireAddress = true,
@@ -339,7 +429,8 @@ export async function handle(ctx: Ctx) {
   if (method === "POST" && p === "/firebase-login") {
     const idToken = String(ctx.body?.id_token ?? "").trim();
     if (!idToken) fail("Token Firebase diperlukan.", 422);
-    fail("Log masuk Firebase tidak tersedia dalam mod tempatan. Sila guna e-mel dan kata laluan.", 503);
+    if (!(await firebaseEnabled())) fail("Firebase belum dikonfigurasi. Sila guna e-mel dan kata laluan.", 503);
+    return ok(await firebaseCompleteLogin(idToken, ctx));
   }
 
   if (method === "GET" && p === "/google/status") {

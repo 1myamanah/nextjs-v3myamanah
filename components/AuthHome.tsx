@@ -1,8 +1,15 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
-import { AlertCircle, ArrowRight, AtSign, Eye, EyeOff, Loader2 } from "lucide-react";
+import React, { useEffect, useRef, useState } from "react";
+import { AlertCircle, ArrowRight, AtSign, CheckCircle2, Eye, EyeOff, Loader2, Mail, Send } from "lucide-react";
 import { api, clearSession, getToken, saveSession, SessionUser } from "@/lib/client";
+import {
+  completeEmailSignInLink,
+  firebaseErrorText,
+  isSignInWithEmailLinkUrl,
+  sendEmailSignInLink,
+  signInWithGooglePopup,
+} from "@/lib/firebase-client";
 import { AppProvider } from "./AppProvider";
 import { LandingPanel, LpLogoMark, LpWordmark, MobileLanding } from "./Landing";
 import { ConfirmModal } from "./ui";
@@ -59,7 +66,7 @@ function LoginPanel({
   onSuccess: (u: SessionUser) => void;
   showWordmark?: boolean;
 }) {
-  const [tab, setTab] = useState<"pw" | "otp" | "face" | "myid">("pw");
+  const [tab, setTab] = useState<"pw" | "google" | "otp" | "face">("pw");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [remember, setRemember] = useState(true);
@@ -68,7 +75,74 @@ function LoginPanel({
   const [busy, setBusy] = useState(false);
   const [forgot, setForgot] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
+  const [otpSent, setOtpSent] = useState(false);
+  const [otpResend, setOtpResend] = useState(0);
+  const [checkingLink, setCheckingLink] = useState(false);
+  const linkHandled = useRef(false);
   const project: any = null;
+
+  const applySession = (u: SessionUser) => {
+    if (typeof window !== "undefined" && window.innerWidth < 860 && ["ADMIN", "MANAGER", "STAFF"].includes(String(u.type))) {
+      setNotice("ANDA ADALAH PASUKAN PENGURUSAN MYAMANAH. Sila gunakan peranti dengan skrin yang lebih besar untuk pengalaman terbaik.");
+    }
+    onSuccess(u);
+  };
+
+  const finishFirebaseLogin = async (idToken: string): Promise<boolean> => {
+    const r = await api("/firebase-login", { method: "POST", body: { id_token: idToken }, scope: null, token: "" });
+    if (!r.ok) {
+      setErr(r.error || "Log masuk gagal.");
+      return false;
+    }
+    const u: SessionUser = r.data.user;
+    saveSession({ token: r.data.session, user: u, project: r.data.project });
+    applySession(u);
+    return true;
+  };
+
+  useEffect(() => {
+    if (typeof window === "undefined" || linkHandled.current) return;
+    const href = window.location.href;
+    if (!href.includes("oobCode=") || !href.includes("mode=signIn")) return;
+    linkHandled.current = true;
+    let alive = true;
+    (async () => {
+      setCheckingLink(true);
+      setErr(null);
+      try {
+        const isLink = await isSignInWithEmailLinkUrl(href);
+        if (!isLink) {
+          if (alive) setCheckingLink(false);
+          return;
+        }
+        const info = await completeEmailSignInLink(href);
+        const r = await api("/firebase-login", { method: "POST", body: { id_token: info.idToken }, scope: null, token: "" });
+        if (!r.ok) throw new Error(r.error || "Log masuk gagal.");
+        const u: SessionUser = r.data.user;
+        saveSession({ token: r.data.session, user: u, project: r.data.project });
+        window.history.replaceState({}, document.title, window.location.pathname || "/");
+        if (alive) {
+          setCheckingLink(false);
+          applySession(u);
+        }
+      } catch (e) {
+        if (alive) {
+          setCheckingLink(false);
+          setErr(firebaseErrorText(e));
+          setTab("otp");
+        }
+      }
+    })();
+    return () => {
+      alive = false;
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!otpSent || otpResend <= 0) return;
+    const t = window.setTimeout(() => setOtpResend((s) => (s > 0 ? s - 1 : 0)), 1000);
+    return () => window.clearTimeout(t);
+  }, [otpSent, otpResend]);
 
   const submit = async () => {
     setErr(null);
@@ -86,14 +160,70 @@ function LoginPanel({
     }
     const u: SessionUser = r.data.user;
     saveSession({ token: r.data.session, user: u, project: r.data.project });
-    if (typeof window !== "undefined" && window.innerWidth < 860 && ["ADMIN", "MANAGER", "STAFF"].includes(String(u.type))) {
-      setNotice("ANDA ADALAH PASUKAN PENGURUSAN MYAMANAH. Sila gunakan peranti dengan skrin yang lebih besar untuk pengalaman terbaik.");
+    applySession(u);
+  };
+
+  const submitGoogle = async () => {
+    setErr(null);
+    setNotice(null);
+    setBusy(true);
+    try {
+      const info = await signInWithGooglePopup();
+      await finishFirebaseLogin(info.idToken);
+    } catch (e) {
+      setErr(firebaseErrorText(e));
+    } finally {
+      setBusy(false);
     }
-    onSuccess(u);
+  };
+
+  const sendOtp = async () => {
+    setErr(null);
+    setNotice(null);
+    const emailOk = /^[\w.+-]+@[\w-]+\.[\w.]+$/.test(email.trim());
+    if (!emailOk) return setErr("Masukkan alamat e-mel yang sah.");
+    if (busy || (otpSent && otpResend > 0)) return;
+    setBusy(true);
+    try {
+      await sendEmailSignInLink(email);
+      setEmail(email.trim().toLowerCase());
+      setOtpSent(true);
+      setOtpResend(60);
+    } catch (e) {
+      setErr(firebaseErrorText(e));
+    } finally {
+      setBusy(false);
+    }
   };
 
   const emailErr = !!err && err.toLowerCase().includes("e-mel");
   const passwordErr = !!err && err.toLowerCase().includes("kata laluan");
+
+  const switchTab = (next: "pw" | "google" | "otp" | "face") => {
+    if (busy) return;
+    setTab(next);
+    setErr(null);
+    setNotice(null);
+  };
+
+  if (checkingLink) {
+    return (
+      <div className="auth-panel">
+        {showWordmark ? (
+          <div style={{ marginBottom: 30 }}>
+            <LpWordmark size={20} />
+          </div>
+        ) : null}
+        <div className="display" style={{ fontSize: 30 }}>Mengesahkan...</div>
+        <div style={{ marginTop: 8, fontSize: 13, lineHeight: 1.5, color: MUTED }}>
+          Mengesahkan pautan OTP e-mel anda melalui Firebase.
+        </div>
+        <div style={{ marginTop: 24, display: "flex", alignItems: "center", gap: 10, color: BRAND, fontSize: 13, fontWeight: 700 }}>
+          <Loader2 size={18} className="spin" /> Sila tunggu sebentar...
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="auth-panel">
@@ -106,10 +236,10 @@ function LoginPanel({
       <div style={{ marginTop: 8, fontSize: 13, lineHeight: 1.5, color: MUTED }}>Log masuk ke portal MYAMANAH.</div>
 
       <div className="auth-tabs" style={{ marginTop: 24 }}>
-        <button type="button" className={"auth-tab" + (tab === "pw" ? " active" : "")} onClick={() => setTab("pw")}>Kata Laluan</button>
-        <button type="button" className={"auth-tab" + (tab === "otp" ? " active" : "")} onClick={() => setTab("otp")}>OTP SMS</button>
-        <button type="button" className={"auth-tab" + (tab === "face" ? " active" : "")} onClick={() => setTab("face")}>Scan Muka</button>
-        <button type="button" className={"auth-tab" + (tab === "myid" ? " active" : "")} onClick={() => setTab("myid")}>MYDigitalID</button>
+        <button type="button" className={"auth-tab" + (tab === "pw" ? " active" : "")} onClick={() => switchTab("pw")}>Kata Laluan</button>
+        <button type="button" className={"auth-tab" + (tab === "google" ? " active" : "")} onClick={() => switchTab("google")}>GOOGLE</button>
+        <button type="button" className={"auth-tab" + (tab === "otp" ? " active" : "")} onClick={() => switchTab("otp")}>OTP E-Mel</button>
+        <button type="button" className={"auth-tab" + (tab === "face" ? " active" : "")} onClick={() => switchTab("face")}>Scan Muka</button>
       </div>
 
       <div style={{ marginTop: 22 }}>
@@ -229,32 +359,127 @@ function LoginPanel({
               {busy ? <Loader2 size={16} className="spin" /> : <ArrowRight size={17} />}
               Log Masuk
             </button>
-
-            <div className="auth-or" style={{ marginTop: 20 }}>atau teruskan dengan</div>
-
+          </div>
+        ) : tab === "google" ? (
+          <div style={{ display: "flex", flexDirection: "column", gap: 14 }}>
+            <div className="note info">
+              Log masuk menggunakan akaun Google melalui Firebase. E-mel akaun Google perlu sepadan dengan e-mel berdaftar MYAMANAH anda.
+            </div>
+            {err ? (
+              <div
+                style={{
+                  padding: "9px 11px",
+                  background: "#FEEBEB",
+                  border: "1px solid rgba(239,68,68,0.35)",
+                  borderRadius: 10,
+                  display: "flex",
+                  alignItems: "flex-start",
+                  gap: 8,
+                  color: "#EF4444",
+                }}
+              >
+                <AlertCircle size={16} style={{ flex: "none", marginTop: 1 }} />
+                <span style={{ fontSize: 11.5, lineHeight: 1.4, flex: 1 }}>{err}</span>
+              </div>
+            ) : null}
             <button
               type="button"
               className="auth-google"
-              style={{ marginTop: 16 }}
-              onClick={async () => {
-                const r = await api("/login/google", { method: "POST", body: {}, scope: null, token: "" });
-                if (!r.ok) setErr(r.error || "Log masuk Google tidak tersedia buat masa ini.");
-              }}
+              onClick={submitGoogle}
+              disabled={busy}
+              style={{ opacity: busy ? 0.6 : 1 }}
             >
-              <GoogleGlyph size={18} />
+              {busy ? <Loader2 size={18} className="spin" /> : <GoogleGlyph size={18} />}
               Teruskan dengan Google
+            </button>
+          </div>
+        ) : tab === "otp" ? (
+          <div>
+            <div className="note info">
+              {otpSent
+                ? `Pautan log masuk sekali guna (OTP) telah dihantar ke ${email}. Semak peti masuk atau spam anda dan klik pautan untuk log masuk.`
+                : "Masukkan e-mel berdaftar. Pautan log masuk sekali guna (OTP) akan dihantar ke e-mel anda melalui Firebase."}
+            </div>
+
+            <div style={{ height: 14 }} />
+
+            <div className="field">
+              <label style={{ fontSize: 11.5, fontWeight: 700, color: "#344054" }}>E-mel</label>
+              <div className="input-icon">
+                <AtSign size={16} />
+                <input
+                  className={"input" + (emailErr ? " err" : "")}
+                  value={email}
+                  placeholder="youremail@gmail.com"
+                  autoComplete="email"
+                  disabled={otpSent}
+                  onChange={(e) => setEmail(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter") sendOtp();
+                  }}
+                />
+              </div>
+            </div>
+
+            {err ? (
+              <>
+                <div style={{ height: 14 }} />
+                <div
+                  style={{
+                    padding: "9px 11px",
+                    background: "#FEEBEB",
+                    border: "1px solid rgba(239,68,68,0.35)",
+                    borderRadius: 10,
+                    display: "flex",
+                    alignItems: "flex-start",
+                    gap: 8,
+                    color: "#EF4444",
+                  }}
+                >
+                  <AlertCircle size={16} style={{ flex: "none", marginTop: 1 }} />
+                  <span style={{ fontSize: 11.5, lineHeight: 1.4, flex: 1 }}>{err}</span>
+                </div>
+              </>
+            ) : null}
+
+            {otpSent ? (
+              <div style={{ marginTop: 14, display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10 }}>
+                <span style={{ display: "inline-flex", alignItems: "center", gap: 6, fontSize: 11.5, color: "#16A34A", fontWeight: 600 }}>
+                  <CheckCircle2 size={15} /> Pautan OTP dihantar
+                </span>
+                <button
+                  type="button"
+                  className="link"
+                  style={{ color: MUTED, fontSize: 12 }}
+                  onClick={() => {
+                    if (busy) return;
+                    setOtpSent(false);
+                    setOtpResend(0);
+                    setErr(null);
+                  }}
+                >
+                  Ubah e-mel
+                </button>
+              </div>
+            ) : null}
+
+            <button
+              type="button"
+              className="lp-btn-primary"
+              onClick={sendOtp}
+              disabled={busy || (otpSent && otpResend > 0)}
+              style={{ width: "100%", marginTop: 20 }}
+            >
+              {busy ? <Loader2 size={16} className="spin" /> : otpSent ? <Send size={16} /> : <Mail size={16} />}
+              {otpSent ? (otpResend > 0 ? `Hantar semula (${otpResend}s)` : "Hantar semula pautan") : "Hantar Pautan OTP"}
             </button>
           </div>
         ) : (
           <div style={{ display: "flex", flexDirection: "column", gap: 14 }}>
             <div className="note info">
-              {tab === "otp"
-                ? "Log masuk melalui OTP SMS akan tersedia tidak lama lagi. Sila gunakan kata laluan anda buat masa ini."
-                : tab === "face"
-                ? "Log masuk melalui pengesanan muka akan tersedia tidak lama lagi. Sila gunakan kata laluan anda buat masa ini."
-                : "Log masuk melalui MYDigitalID akan tersedia tidak lama lagi. Sila gunakan kata laluan anda buat masa ini."}
+              Log masuk melalui pengesanan muka akan tersedia tidak lama lagi. Sila gunakan kata laluan, Google atau OTP e-mel anda buat masa ini.
             </div>
-            <button type="button" className="lp-btn-ghost" style={{ width: "100%" }} onClick={() => setTab("pw")}>
+            <button type="button" className="lp-btn-ghost" style={{ width: "100%" }} onClick={() => switchTab("pw")}>
               Kembali ke Kata Laluan
             </button>
           </div>
