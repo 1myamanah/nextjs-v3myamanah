@@ -1,14 +1,22 @@
 "use client";
 
 import React, { useEffect, useState } from "react";
-import { ArrowRight, Loader2, Lock, Mail, Eye, EyeOff, Phone, Info } from "lucide-react";
+import { AlertCircle, ArrowRight, AtSign, Eye, EyeOff, Loader2 } from "lucide-react";
 import { api, clearSession, getToken, saveSession, SessionUser } from "@/lib/client";
 import { AppProvider } from "./AppProvider";
-import { LandingContent, MobileLanding } from "./Landing";
-import { BrandRow, Chip, LogoMark, Wordmark, ConfirmModal } from "./ui";
+import { LandingPanel, LpLogoMark, LpWordmark, MobileLanding } from "./Landing";
+import { ConfirmModal } from "./ui";
 import { Shell } from "./Shell";
 import { DashboardPage } from "./pages/Dashboard";
 import { MemberApp } from "./MemberApp";
+
+const APP_STACK = "NEXT.js";
+const APP_VERSION = "V1.0";
+const INK = "#0D1526";
+const MUTED = "#667085";
+const FAINT = "#98A2B3";
+const BRAND = "#F7921F";
+const LINE = "#E9ECF2";
 
 function BootScreen() {
   return (
@@ -21,14 +29,35 @@ function BootScreen() {
   );
 }
 
+function GoogleGlyph({ size = 18 }: { size?: number }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 48 48" aria-hidden="true" style={{ flex: "none" }}>
+      <path
+        fill="#EA4335"
+        d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z"
+      />
+      <path
+        fill="#4285F4"
+        d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z"
+      />
+      <path
+        fill="#FBBC05"
+        d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z"
+      />
+      <path
+        fill="#34A853"
+        d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z"
+      />
+    </svg>
+  );
+}
+
 function LoginPanel({
   onSuccess,
-  onHome,
-  embedded,
+  showWordmark = true,
 }: {
   onSuccess: (u: SessionUser) => void;
-  onHome?: () => void;
-  embedded?: boolean;
+  showWordmark?: boolean;
 }) {
   const [tab, setTab] = useState<"pw" | "otp" | "face" | "myid">("pw");
   const [email, setEmail] = useState("");
@@ -44,8 +73,10 @@ function LoginPanel({
   const submit = async () => {
     setErr(null);
     setNotice(null);
-    if (!email.trim()) return setErr("Masukkan alamat e-mel anda.");
-    if (!password) return setErr("Masukkan kata laluan anda.");
+    const emailOk = /^[\w.+-]+@[\w-]+\.[\w.]+$/.test(email.trim());
+    if (!emailOk) return setErr("Masukkan alamat e-mel yang sah.");
+    if (!password) return setErr("Kata laluan diperlukan.");
+    if (password.length < 4) return setErr("Kata laluan sekurang-kurangnya 4 aksara.");
     setBusy(true);
     const r = await api("/login", { method: "POST", body: { email: email.trim(), password, remember }, scope: null, token: "" });
     setBusy(false);
@@ -61,105 +92,187 @@ function LoginPanel({
     onSuccess(u);
   };
 
+  const emailErr = !!err && err.toLowerCase().includes("e-mel");
+  const passwordErr = !!err && err.toLowerCase().includes("kata laluan");
+
   return (
     <div className="auth-panel">
-      <div className="eyebrow">PORTAL AHLI MYAMANAH</div>
-      <div className="display">Selamat kembali.</div>
-      <div className="muted small mt8" style={{ fontSize: 13 }}>Log masuk ke portal MYAMANAH.</div>
-
-      <div className="auth-tabs mt16">
-        <button className={"auth-tab" + (tab === "pw" ? " active" : "")} onClick={() => setTab("pw")}>Kata Laluan</button>
-        <button className={"auth-tab" + (tab === "otp" ? " active" : "")} onClick={() => setTab("otp")}>OTP SMS</button>
-        <button className={"auth-tab" + (tab === "face" ? " active" : "")} onClick={() => setTab("face")}>Scan Muka</button>
-        <button className={"auth-tab" + (tab === "myid" ? " active" : "")} onClick={() => setTab("myid")}>MYDigitalID</button>
-      </div>
-
-      {tab === "pw" ? (
-        <div className="col gap14 mt16">
-          <div className="field">
-            <label>E-mel</label>
-            <div className="input-icon">
-              <Mail size={15} />
-              <input
-                className={"input" + (err && err.toLowerCase().includes("e-mel") ? " err" : "")}
-                value={email}
-                placeholder="youremail@gmail.com"
-                autoComplete="username"
-                onChange={(e) => setEmail(e.target.value)}
-              />
-            </div>
-          </div>
-          <div className="field">
-            <label>Kata laluan</label>
-            <div className="input-icon">
-              <Lock size={15} />
-              <input
-                className={"input" + (err && err.toLowerCase().includes("kata laluan") ? " err" : "")}
-                style={{ paddingRight: 42 }}
-                type={show ? "text" : "password"}
-                value={password}
-                placeholder="Masukkan kata laluan"
-                autoComplete="current-password"
-                onChange={(e) => setPassword(e.target.value)}
-                onKeyDown={(e) => {
-                  if (e.key === "Enter") submit();
-                }}
-              />
-              <button
-                type="button"
-                className="icon-btn"
-                style={{ position: "absolute", right: 4, top: 4, width: 36, height: 36 }}
-                onClick={() => setShow((s) => !s)}
-                aria-label="Lihat kata laluan"
-              >
-                {show ? <EyeOff size={15} /> : <Eye size={15} />}
-              </button>
-            </div>
-          </div>
-          <div className="row between">
-            <label className="row small muted" style={{ gap: 7, cursor: "pointer" }}>
-              <input type="checkbox" checked={remember} onChange={(e) => setRemember(e.target.checked)} /> Ingat saya
-            </label>
-            <button type="button" className="link" onClick={() => setForgot(true)}>Lupa kata laluan?</button>
-          </div>
-          {err ? <div className="note danger">{err}</div> : null}
-          {notice ? <div className="note warn">{notice}</div> : null}
-          <button className="btn block" onClick={submit} disabled={busy}>
-            {busy ? <Loader2 size={16} className="spin" /> : null} Log Masuk
-          </button>
-          <button
-            className="btn ghost block"
-            onClick={async () => {
-              const r = await api("/login/google", { method: "POST", body: {}, scope: null, token: "" });
-              if (!r.ok) setErr(r.error || "Log masuk Google tidak tersedia buat masa ini.");
-            }}
-          >
-            <img src="/images/icons/google.png" alt="" style={{ width: 16, height: 16, display: "none" }} />
-            <span style={{ fontWeight: 800, color: "#4285F4", fontSize: 14 }}>G</span> Teruskan dengan Google
-          </button>
-          <div className="center small muted" style={{ marginTop: 6 }}>
-            Berminat menjadi Ahli Amanah?{" "}
-            <a className="link" href="/daftar-ahli">Daftar ahli</a>
-          </div>
-        </div>
-      ) : (
-        <div className="col gap14 mt16">
-          <div className="note info">
-            {tab === "otp"
-              ? "Log masuk melalui OTP SMS akan tersedia tidak lama lagi. Sila gunakan kata laluan anda buat masa ini."
-              : tab === "face"
-              ? "Log masuk melalui pengesanan muka akan tersedia tidak lama lagi. Sila gunakan kata laluan anda buat masa ini."
-              : "Log masuk melalui MYDigitalID akan tersedia tidak lama lagi. Sila gunakan kata laluan anda buat masa ini."}
-          </div>
-          <button className="btn ghost block" onClick={() => setTab("pw")}>Kembali ke Kata Laluan</button>
-        </div>
-      )}
-
-      {onHome ? (
-        <div className="center mt20">
-          <button className="link" onClick={onHome}>Laman utama</button>
+      {showWordmark ? (
+        <div style={{ marginBottom: 30 }}>
+          <LpWordmark size={20} />
         </div>
       ) : null}
+      <div className="display" style={{ fontSize: 30 }}>Selamat kembali.</div>
+      <div style={{ marginTop: 8, fontSize: 13, lineHeight: 1.5, color: MUTED }}>Log masuk ke portal MYAMANAH.</div>
+
+      <div className="auth-tabs" style={{ marginTop: 24 }}>
+        <button type="button" className={"auth-tab" + (tab === "pw" ? " active" : "")} onClick={() => setTab("pw")}>Kata Laluan</button>
+        <button type="button" className={"auth-tab" + (tab === "otp" ? " active" : "")} onClick={() => setTab("otp")}>OTP SMS</button>
+        <button type="button" className={"auth-tab" + (tab === "face" ? " active" : "")} onClick={() => setTab("face")}>Scan Muka</button>
+        <button type="button" className={"auth-tab" + (tab === "myid" ? " active" : "")} onClick={() => setTab("myid")}>MYDigitalID</button>
+      </div>
+
+      <div style={{ marginTop: 22 }}>
+        {tab === "pw" ? (
+          <div>
+            <div className="field">
+              <label style={{ fontSize: 11.5, fontWeight: 700, color: "#344054" }}>E-mel</label>
+              <div className="input-icon">
+                <AtSign size={16} />
+                <input
+                  className={"input" + (emailErr ? " err" : "")}
+                  value={email}
+                  placeholder="youremail@gmail.com"
+                  autoComplete="username"
+                  onChange={(e) => setEmail(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter") submit();
+                  }}
+                />
+              </div>
+            </div>
+
+            <div style={{ height: 15 }} />
+
+            <div className="field">
+              <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
+                <label style={{ fontSize: 11.5, fontWeight: 700, color: "#344054" }}>Kata laluan</label>
+                <label style={{ display: "inline-flex", alignItems: "center", gap: 6, cursor: "pointer" }}>
+                  <input
+                    type="checkbox"
+                    checked={remember}
+                    onChange={(e) => setRemember(e.target.checked)}
+                    style={{ width: 17, height: 17, accentColor: BRAND, margin: 0, cursor: "pointer" }}
+                  />
+                  <span style={{ fontSize: 11.5, lineHeight: 1.5, color: MUTED }}>Ingat saya</span>
+                </label>
+              </div>
+              <div style={{ position: "relative" }}>
+                <input
+                  className={"input" + (passwordErr ? " err" : "")}
+                  style={{ paddingRight: 42 }}
+                  type={show ? "text" : "password"}
+                  value={password}
+                  placeholder="Masukkan kata laluan"
+                  autoComplete="current-password"
+                  onChange={(e) => setPassword(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter") submit();
+                  }}
+                />
+                <button
+                  type="button"
+                  aria-label={show ? "Sembunyi kata laluan" : "Tunjuk kata laluan"}
+                  onClick={() => setShow((s) => !s)}
+                  style={{
+                    position: "absolute",
+                    right: 6,
+                    top: "50%",
+                    transform: "translateY(-50%)",
+                    width: 32,
+                    height: 32,
+                    border: 0,
+                    background: "transparent",
+                    color: FAINT,
+                    display: "inline-flex",
+                    alignItems: "center",
+                    justifyContent: "center",
+                    borderRadius: 8,
+                    padding: 0,
+                  }}
+                >
+                  {show ? <Eye size={18} /> : <EyeOff size={18} />}
+                </button>
+              </div>
+            </div>
+
+            <div style={{ display: "flex", justifyContent: "flex-end", marginTop: 10 }}>
+              <button
+                type="button"
+                className="link"
+                style={{ color: BRAND, fontSize: 12 }}
+                onClick={() => setForgot(true)}
+              >
+                Lupa kata laluan?
+              </button>
+            </div>
+
+            {err ? (
+              <>
+                <div style={{ height: 14 }} />
+                <div
+                  style={{
+                    padding: "9px 11px",
+                    background: "#FEEBEB",
+                    border: "1px solid rgba(239,68,68,0.35)",
+                    borderRadius: 10,
+                    display: "flex",
+                    alignItems: "flex-start",
+                    gap: 8,
+                    color: "#EF4444",
+                  }}
+                >
+                  <AlertCircle size={16} style={{ flex: "none", marginTop: 1 }} />
+                  <span style={{ fontSize: 11.5, lineHeight: 1.4, flex: 1 }}>{err}</span>
+                </div>
+              </>
+            ) : null}
+            {notice ? <div className="note warn" style={{ marginTop: 14 }}>{notice}</div> : null}
+
+            <button
+              type="button"
+              className="lp-btn-primary"
+              onClick={submit}
+              disabled={busy}
+              style={{ width: "100%", marginTop: 26 }}
+            >
+              {busy ? <Loader2 size={16} className="spin" /> : <ArrowRight size={17} />}
+              Log Masuk
+            </button>
+
+            <div className="auth-or" style={{ marginTop: 20 }}>atau teruskan dengan</div>
+
+            <button
+              type="button"
+              className="auth-google"
+              style={{ marginTop: 16 }}
+              onClick={async () => {
+                const r = await api("/login/google", { method: "POST", body: {}, scope: null, token: "" });
+                if (!r.ok) setErr(r.error || "Log masuk Google tidak tersedia buat masa ini.");
+              }}
+            >
+              <GoogleGlyph size={18} />
+              Teruskan dengan Google
+            </button>
+          </div>
+        ) : (
+          <div style={{ display: "flex", flexDirection: "column", gap: 14 }}>
+            <div className="note info">
+              {tab === "otp"
+                ? "Log masuk melalui OTP SMS akan tersedia tidak lama lagi. Sila gunakan kata laluan anda buat masa ini."
+                : tab === "face"
+                ? "Log masuk melalui pengesanan muka akan tersedia tidak lama lagi. Sila gunakan kata laluan anda buat masa ini."
+                : "Log masuk melalui MYDigitalID akan tersedia tidak lama lagi. Sila gunakan kata laluan anda buat masa ini."}
+            </div>
+            <button type="button" className="lp-btn-ghost" style={{ width: "100%" }} onClick={() => setTab("pw")}>
+              Kembali ke Kata Laluan
+            </button>
+          </div>
+        )}
+      </div>
+
+      <div style={{ marginTop: 18, display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap" }}>
+        <span style={{ fontSize: 12, lineHeight: 1.5, color: MUTED }}>Berminat menjadi Ahli Amanah?</span>
+        <a
+          className="link"
+          style={{ color: BRAND, fontSize: 12 }}
+          href="https://amanahnegara.my/daftar"
+          target="_blank"
+          rel="noreferrer"
+        >
+          Daftar ahli
+        </a>
+      </div>
 
       {project && String(project._live) !== "YES" ? (
         <div className="note warn mt16" style={{ fontSize: 11 }}>
@@ -181,6 +294,38 @@ function LoginPanel({
   );
 }
 
+function MobileLoginPage({ onBack }: { onBack: () => void }) {
+  return (
+    <div className="mobile-login-wrap">
+      <div className="mobile-login-blob" />
+      <img className="mobile-login-watermark" src="/images/logo_amanah_src.png" alt="" aria-hidden="true" />
+      <div className="mobile-login-top">
+        <LpWordmark size={17} />
+        <button type="button" className="link" style={{ color: MUTED, fontSize: 12 }} onClick={onBack}>
+          Laman utama
+        </button>
+      </div>
+      <div className="mobile-login-scroll">
+        <div className="mobile-login-card">
+          <div className="mobile-login-hero">
+            <img src="/images/login_hero.png" alt="" />
+            <div className="overlay" />
+            <div className="mobile-login-pill">PORTAL AHLI</div>
+            <div className="brand">
+              <LpLogoMark size={26} radius={8} />
+              <LpWordmark size={14} light showMark={false} />
+            </div>
+          </div>
+          <div style={{ padding: 24 }}>
+            <LoginPanel showWordmark={false} onSuccess={() => { window.location.href = "/"; }} />
+          </div>
+        </div>
+      </div>
+      <div className="mobile-login-bottom">© 2026 MYAMANAH</div>
+    </div>
+  );
+}
+
 function GuestHome() {
   const [w, setW] = useState(1280);
   const [mobileLogin, setMobileLogin] = useState(false);
@@ -194,38 +339,23 @@ function GuestHome() {
     return (
       <div className="login-split">
         <div className="login-left">
-          <BrandRow sub="PARTI AMANAH NEGARA" />
+          <img className="login-left-watermark" src="/images/logo_amanah_src.png" alt="" aria-hidden="true" />
           <div className="login-left-inner">
             <LoginPanel onSuccess={() => { window.location.href = "/"; }} />
           </div>
-          <div className="row between small faint" style={{ fontSize: 10.5 }}>
-            <span>© 2026 MYAMANAH</span>
-            <span>Portal Ahli · v1.0</span>
+          <div className="login-foot">
+            <span className="l">© 2026 MYAMANAH</span>
+            <span>Portal Ahli | {APP_STACK} | {APP_VERSION}</span>
           </div>
         </div>
-        <div className="login-right" style={{ overflowY: "auto", maxHeight: "100vh" }}>
-          <LandingContent onLogin={() => {}} embedded />
+        <div className="login-right">
+          <LandingPanel />
         </div>
       </div>
     );
   }
   if (mobileLogin) {
-    return (
-      <div className="mobile-login-wrap">
-        <div className="mobile-login-card">
-          <div className="mobile-login-hero">
-            <img src="/images/login_hero.png" alt="" />
-            <div className="overlay" />
-            <div className="brand">
-              <LogoMark size={28} /> <Wordmark light size={14} />
-            </div>
-          </div>
-          <div style={{ padding: "22px 20px 24px" }}>
-            <LoginPanel onSuccess={() => { window.location.href = "/"; }} onHome={() => setMobileLogin(false)} />
-          </div>
-        </div>
-      </div>
-    );
+    return <MobileLoginPage onBack={() => setMobileLogin(false)} />;
   }
   return <MobileLanding onLogin={() => setMobileLogin(true)} />;
 }
