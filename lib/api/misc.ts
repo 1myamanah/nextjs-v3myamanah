@@ -13,7 +13,7 @@ import {
   statsScoped,
   userById,
 } from "./core";
-import { feePasswordError, firebaseEnabled, isEmail, uploadPath } from "./util";
+import { feePasswordError, firebaseEnabled, isEmail, mimeFor, uploadPath } from "./util";
 import { uploadsDir } from "../session";
 import { sessionForgetNonAdmin } from "../session";
 
@@ -98,6 +98,23 @@ export async function handle(ctx: Ctx): Promise<any> {
   const { method, path: p, segments } = ctx;
   const body = ctx.body || {};
 
+  if (method === "GET" && segments.length === 3 && segments[0] === "upload" && ["avatar", "activity", "project", "aduan", "finance"].includes(segments[1])) {
+    const sub = segments[1];
+    const file = String(segments[2] || "").replace(/[^A-Za-z0-9._\-]/g, "");
+    if (!file || file.includes("..")) fail("Fail tidak ditemui.", 404);
+    const fp = uploadPath(sub, file);
+    if (!fp || !fs.existsSync(fp) || !fs.statSync(fp).isFile()) fail("Fail tidak ditemui.", 404);
+    const bytes = fs.readFileSync(fp);
+    return new Response(new Uint8Array(bytes), {
+      status: 200,
+      headers: {
+        "Content-Type": mimeFor(file),
+        "Cache-Control": "public, max-age=3600",
+        "X-Content-Type-Options": "nosniff",
+      },
+    });
+  }
+
   if (method === "GET" && p === "/project/logo") {
     const kind = String(ctx.query.get("kind") || "");
     const field = kind === "owner" ? "owner_logo" : "logo";
@@ -106,7 +123,7 @@ export async function handle(ctx: Ctx): Promise<any> {
     const ext = (logo.split(".").pop() || "").toLowerCase();
     const mimes: Record<string, string> = { png: "image/png", jpg: "image/jpeg", jpeg: "image/jpeg", webp: "image/webp" };
     if (logo === "" || !mimes[ext]) fail("Logo tidak ditemui.", 404);
-    for (const fp of [uploadPath("project", logo), uploadPath("", logo)]) {
+    for (const fp of [uploadPath("project", logo), uploadPath("", logo), `${process.cwd()}/public/images/${logo}`]) {
       if (fp && fs.existsSync(fp) && fs.statSync(fp).isFile()) {
         const bytes = fs.readFileSync(fp);
         return new Response(new Uint8Array(bytes), {

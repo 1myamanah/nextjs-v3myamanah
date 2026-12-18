@@ -9,6 +9,7 @@ import {
   currentLokalitiId,
   isManagement,
   lokalitiDescendantIds,
+  lokalitiMaps,
   loginPayload,
   logAction,
   maintenanceError,
@@ -593,7 +594,10 @@ export async function handle(ctx: Ctx): Promise<any> {
     const scopeId = ctx.scope;
     if (scopeId > 0) {
       const scopeIds = await lokalitiDescendantIds(scopeId);
-      if (!scopeIds.length) baseWhere.push("1 = 0");
+      const allLokaliti = Object.keys((await lokalitiMaps()).parents).length;
+      if (allLokaliti > 0 && scopeIds.length >= allLokaliti) {
+        // Scope covers every pertubuhan (e.g. NASIONAL root); skip the IN filter for speed.
+      } else if (!scopeIds.length) baseWhere.push("1 = 0");
       else {
         baseWhere.push(`u.id IN (SELECT lp4.user FROM lokaliti_people lp4
                          WHERE lp4.status IN ('ACTIVE', 'WAITING') AND lp4.lokaliti IN (${scopeIds.map(() => "?").join(",")}))`);

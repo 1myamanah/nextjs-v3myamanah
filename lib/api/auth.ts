@@ -353,7 +353,7 @@ export async function handle(ctx: Ctx) {
   }
 
   if (method === "GET" && p === "/session") {
-    const token = String(ctx.query.get("token") || "").trim();
+    const token = ctx.token || String(ctx.query.get("token") || "").trim();
     const stored = sessionTouch(token);
     if (!stored) fail("Sesi log masuk telah tamat. Sila log masuk semula.", 401);
     const user = await userById(Number(stored.user || 0));
@@ -373,7 +373,7 @@ export async function handle(ctx: Ctx) {
   }
 
   if (method === "GET" && p === "/session/check") {
-    const token = String(ctx.query.get("token") || "").trim();
+    const token = ctx.token || String(ctx.query.get("token") || "").trim();
     const stored = sessionTouch(token);
     if (!stored) fail("Sesi log masuk telah tamat. Sila log masuk semula.", 401);
     const user = await userById(Number(stored.user || 0));
